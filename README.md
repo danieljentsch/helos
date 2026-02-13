@@ -1,28 +1,35 @@
 # helos
 
-A birth place for organically growing utility software.  I do
-not apply my usual standards here.  It can get arbitrarily chaotic!
-I might also dump code here which I created for use in different projects
-which is not yet mature enough for its own library.
+Helos contains program functionality (potentially) shared by several projects
+which is not yet ready to constitute proper libraries.
+
+Exposed interfaces might be non-backwards-compatible even across minor
+version changes or individual commits.
+
+If you use helos, you might want to pin a commit.
+
+Code standards are relaxed compared to libraries or other project
+repositories in favor of development speed.  Hence this repository should not
+be taken as a representative example for my general code discipline.
+
 ἕλος (hélos) is Ancient Greek and means "swamp" -- you get the idea.
 
 # Licensing
 
 As a general rule, the software in this repository is available for
 use under the terms of the GNU General Public License (GPL)
-v3.  See the LICENSE file for the full Text of the GPL v3.
+v3.  See the LICENSE file for the full text of the GPL v3.
 
 **However, I, Daniel Jentsch, as the author, explicitly reserve the
 right to relicense any future or current version of any part of this
 repository under a different license, including proprietary licenses,
-as long as I am its only author.**
+as long as I am the sole author of the relevant parts.**
 
 This means I may choose to stop publishing new
 versions under the GPL or any other free license in the future.
 
-Any specific version of the software that has already been released
-under the GPL, as long as this policy remains in place, can still be
-used under the terms of the GPL v3.
+Any specific version of the software that has already been released under the
+GPL can still be used under the terms of the GPL v3 indefinitely.
 
 Of course, when you fork this repo, you cannot inherit this privilege,
 since you are not the sole author of its content.  So please adapt the
