@@ -444,6 +444,21 @@ peTokenOrSubOrFin cont tkParser subParser fin = Parser $ ParExS
     subParser
     fin
 
+argCol
+  :: (Word8 -> Bool)
+  -> (LBS.ByteString -> a)
+  -> Parser (ParExS Word8) a
+  -> ([a] -> b)
+  -> Parser (ParExS Word8) b
+argCol isDelim tkR subP cll = go []
+  where
+    go revAcc = peTokenOrSubOrFin
+      (\bs -> go (tkR bs : revAcc))
+      tokenParser
+      ((\v -> peSkipLeading isDelim (go (v : revAcc))) <$> subP)
+      (cll (reverse revAcc))
+    tokenParser = cmStringSkipTrailing isDelim readString
+
 peSkipLeading :: (w -> Bool) -> Parser (ParExS w) a -> Parser (ParExS w) a
 peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))
 
