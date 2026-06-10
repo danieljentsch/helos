@@ -12,7 +12,7 @@
 module Helos.Sigon.Schema.ParEx where
 
 import Control.Natural ((:~>), unwrapNT)
-import Data.Binary.Get (Get, getWord8, isEmpty {-, runGet-})
+import Data.Binary.Get (Get, getWord8, isEmpty, runGet)
 import Data.Bool (bool)
 import Data.Word (Word8)
 
@@ -245,6 +245,9 @@ stdGetParExSubstrate = Substrate go
               go (next' w)
         )
         (return fin')
+
+runStdGetParEx :: Parser (ParExS Word8) a -> LBS.ByteString -> a
+runStdGetParEx = runGet . unSubstrate stdGetParExSubstrate
 
 -----------------------------------------------------------------------------
 ----- parsers ---------------------------------------------------------------
