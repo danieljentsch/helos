@@ -487,6 +487,15 @@ peSub cont subP = Parser $ ParExS
   (cont <$> subP)
   (error "subexpression expected (reached end of expression)")
 
+constParExP :: forall w x. x -> Parser (ParExS w) x
+constParExP = go
+  where
+    go :: y -> Parser (ParExS w) y
+    go val = Parser $ ParExS
+      (const (go val))
+      (go (go val))
+      val
+
 {-
 data Rule' r mode
   = Rule'
