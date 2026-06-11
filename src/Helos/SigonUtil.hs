@@ -28,3 +28,7 @@ enParen a = LBS.singleton lp <> a <> LBS.singleton rp
 
 enParen' :: String -> String -> LBS.ByteString -> LBS.ByteString
 enParen' l r m = LBSUTF8.fromString l <> m <> LBSUTF8.fromString r
+
+unEither :: Either String x -> x
+unEither (Right a) = a
+unEither (Left ermsg) = error ermsg

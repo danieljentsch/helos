@@ -51,43 +51,49 @@ firstJust (Nothing:as) = firstJust as
 
 compileLangRules
   :: forall pa.
-     (String -> pa)
-  -> [LangRule pa]
-  -> Parser (ChunkMonoS Word8) pa
-compileLangRules onError = step
+     [LangRule pa]
+  -> Parser (ChunkMonoS Word8) (Either String pa)
+compileLangRules = step
   where
-    step :: [LangRule pa] -> Parser (ChunkMonoS Word8) pa
+    step :: [LangRule pa] -> Parser (ChunkMonoS Word8) (Either String pa)
     step rls = Parser $ ChunkMonoS
       (\w -> go w rls [])
       (case firstJust $ map
           (\(LangRule opN rtype body) ->
              case LBS.uncons opN of
                Nothing -> case rtype of
-                 LrtPrefix -> Just $ onError "shouldn't occur (A)"
-                 LrtPrefixSkip -> Just $ onError "shouldn't occur (B)"
+                 LrtPrefix -> Nothing -- "shouldn't occur (A)"
+                 LrtPrefixSkip -> Nothing -- "shouldn't occur (B)"
                  LrtDelim -> Just $ body
                _ -> Nothing
           )
           rls
        of
-         Just x -> x
-         Nothing -> onError "no rule applicable (B)"
+         Just x -> Right x
+         Nothing -> Left "no rule applicable (B)"
       )
-    go _ [] [] = error $ "no rule applicable (A)" 
+    go
+      :: Word8
+      -> [LangRule pa]
+      -> [LangRule pa]
+      -> Either
+           (Bool, Either String pa)
+           (Parser (ChunkMonoS Word8) (Either String pa))
+    go _ [] [] = Left (False, Left "no rule applicable (A)")
     go _ [] next = Right $ step (reverse next)
     go w ((LangRule opN rtype body):rules) next =
       case LBS.uncons opN of
         Nothing -> case rtype of
-          LrtPrefix -> Right $ constChunkNC $ onError "shouldn't occur (A)"
-          LrtPrefixSkip -> Right $ constChunkNC $ onError "shouldn't occur (B)"
+          LrtPrefix -> Left (False, Left "shouldn't occur (A)")
+          LrtPrefixSkip -> Left (False, Left "shouldn't occur (B)")
           LrtDelim -> if isWS w
-                      then Right $ cmSkip isWS body
+                      then Right $ cmSkip isWS (Right body)
                       else go w rules next
         Just (lopN, ropN) | lopN == w ->
           if LBS.null ropN
           then case rtype of
-            LrtPrefix -> Left (True, body)
-            LrtPrefixSkip -> Right $ cmSkip isWS body
+            LrtPrefix -> Left (True, Right body)
+            LrtPrefixSkip -> Right $ cmSkip isWS (Right body)
             LrtDelim -> go w rules (LangRule LBS.empty LrtDelim body:next)
           else go w rules (LangRule ropN rtype body:next)
         _ -> go w rules next
@@ -126,12 +132,16 @@ data SomeLangEvaluator typeW st where
 matchLangRules
   :: forall typeW st a.
      TestEquality typeW
-  => typeW a
+  => typeW (Either String a)
   -> [LangRule (SomeLangEvaluator typeW st)]
-  -> [LangRule (LangEvaluator st a)]
+  -> [LangRule (LangEvaluator st (Either String a))]
 matchLangRules = filterRules . matchEvaluator
   where
-    matchEvaluator :: forall a'. typeW a' -> SomeLangEvaluator typeW st -> Maybe (LangEvaluator st a')
+    matchEvaluator
+      :: forall a'.
+         typeW a'
+      -> SomeLangEvaluator typeW st
+      -> Maybe (LangEvaluator st a')
     matchEvaluator typeRA (SomeLangEvaluator typeRB ev) =
       case testEquality typeRA typeRB of
         Just Refl -> Just ev
@@ -151,13 +161,24 @@ mkRule str lrt stype ev =
   lrt
   (SomeLangEvaluator stype (LangEvaluator ev))
 
+data Eitherificator typeW
+  = Eitherificator
+  { unEitherificator :: forall x. typeW x -> typeW (Either String x)
+  }
+
 runRules
   :: TestEquality typeW
     --(forall a'. typeW a' -> SomeLangEvaluator typeW st -> Maybe (LangEvaluator st a'))
-  => RuleSet typeW st
+  => Eitherificator typeW
+  -> RuleSet typeW st
   -> st
   -> typeW a
-  -> Parser (ParExS Word8) a
-runRules (RuleSet rls) st stype = peEmbedChunkMono
-  (compileLangRules error (matchLangRules stype rls))
-  (\(LangEvaluator psf) -> psf st)
+  -> Parser (ParExS Word8) (Either String a)
+runRules eith (RuleSet rls) st stype = peEmbedChunkMono
+  (compileLangRules (matchLangRules (unEitherificator eith stype) rls))
+  (\case
+      Right (LangEvaluator psf) -> psf st
+      Left ermsg -> constParExP (Left ermsg)
+  )
+
+-- (\emsg -> LangEvaluator $ const $ onError emsg)

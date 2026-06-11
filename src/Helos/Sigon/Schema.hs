@@ -46,7 +46,7 @@ data StateInter typeW st pa
 
 data TypedParser typeW schema
   = TypedParser
-  { unTypedParser :: forall a. typeW a -> Parser schema a
+  { unTypedParser :: forall a. typeW a -> Parser schema (Either String a)
   }
 
 data StateOptionParser typeW st schema r where
@@ -79,7 +79,6 @@ runStateOptionParser srm stateInter = go
     go (SopDirect sch) = Parser $ unSchemaRecMap srm nt sch
 
 
-    
 newtype StateParser schema st r =
   StateParser { unStateParser :: st -> schema st r }
 

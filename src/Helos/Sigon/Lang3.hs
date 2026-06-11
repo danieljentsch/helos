@@ -89,8 +89,11 @@ l3RunRules
   -> SL3Type a
   -> Parser (ParExS Word8) a
 l3RunRules (L3RuleSet rls) stype = peEmbedChunkMono
-  (compileLangRules error (matchLang3Rules stype rls))
-  (\(Lang3Evaluator psf) -> psf (L3RuleSet rls))
+  (compileLangRules (matchLang3Rules stype rls))
+  (\case
+      Right (Lang3Evaluator psf) -> psf (L3RuleSet rls)
+      Left ermsg -> error ermsg
+  )
 
 readInts
   :: (forall a. st -> SL3Type a -> Parser (ParExS Word8) a)

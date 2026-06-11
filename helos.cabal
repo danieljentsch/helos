@@ -22,6 +22,7 @@ library
         , Helos.Sigon.Lang1
         , Helos.Sigon.Lang2
         , Helos.Sigon.Lang3
+        , Helos.Sigon.Lang4
         , Helos.SigonUtil
 
     -- Modules included in this library but not exported.

@@ -84,7 +84,7 @@ rReadLangOp ::
   Parser
   (ChunkMonoS Word8)
   (Either (R LBS.ByteString) ([LBS.ByteString] -> LBS.ByteString))
-rReadLangOp = compileLangRules error rls
+rReadLangOp = unEither <$> compileLangRules rls
   where
     rls =
       [ LangRule (LBSUTF8.fromString "~") LrtPrefixSkip (Right delimConcat)

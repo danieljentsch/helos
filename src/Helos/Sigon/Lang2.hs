@@ -154,7 +154,8 @@ rdReadLangOp
   :: [LangRule SomeRdEvaluator]
   -> RdSType a
   -> Parser (ChunkMonoS Word8) (RdEvaluator a)
-rdReadLangOp rls stype = compileLangRules error (filterRdRules stype rls)
+rdReadLangOp rls stype =
+  unEither <$> compileLangRules (filterRdRules stype rls)
 
 rdOpLang :: RdLangState -> RD RdLangState LBS.ByteString
 rdOpLang (RdLangState rls) = init
