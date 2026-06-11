@@ -291,3 +291,8 @@ readIntChunkMono = go 0 False
       )
       (if valid then Just acc else Nothing)
   
+
+constChunkNC :: x -> Parser (ChunkMonoS Word8) x
+constChunkNC x = Parser $ ChunkMonoS
+  (\w -> Left (False, x))
+  x
