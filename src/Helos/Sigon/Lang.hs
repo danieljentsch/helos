@@ -51,9 +51,10 @@ firstJust (Nothing:as) = firstJust as
 
 compileLangRules
   :: forall pa.
-     [LangRule pa]
+     (String -> pa)
+  -> [LangRule pa]
   -> Parser (ChunkMonoS Word8) pa
-compileLangRules = step
+compileLangRules onError = step
   where
     step :: [LangRule pa] -> Parser (ChunkMonoS Word8) pa
     step rls = Parser $ ChunkMonoS
@@ -62,23 +63,23 @@ compileLangRules = step
           (\(LangRule opN rtype body) ->
              case LBS.uncons opN of
                Nothing -> case rtype of
-                 LrtPrefix -> error "shouldn't occur (A)"
-                 LrtPrefixSkip -> error "shouldn't occur (B)"
+                 LrtPrefix -> Just $ onError "shouldn't occur (A)"
+                 LrtPrefixSkip -> Just $ onError "shouldn't occur (B)"
                  LrtDelim -> Just $ body
                _ -> Nothing
           )
           rls
        of
          Just x -> x
-         Nothing -> (error $ "no rule applicable (B)")
+         Nothing -> onError "no rule applicable (B)"
       )
     go _ [] [] = error $ "no rule applicable (A)" 
     go _ [] next = Right $ step (reverse next)
     go w ((LangRule opN rtype body):rules) next =
       case LBS.uncons opN of
         Nothing -> case rtype of
-          LrtPrefix -> error "shouldn't occur (A)"
-          LrtPrefixSkip -> error "shouldn't occur (B)"
+          LrtPrefix -> Right $ constChunkNC $ onError "shouldn't occur (A)"
+          LrtPrefixSkip -> Right $ constChunkNC $ onError "shouldn't occur (B)"
           LrtDelim -> if isWS w
                       then Right $ cmSkip isWS body
                       else go w rules next
@@ -158,5 +159,5 @@ runRules
   -> typeW a
   -> Parser (ParExS Word8) a
 runRules (RuleSet rls) st stype = peEmbedChunkMono
-  (compileLangRules (matchLangRules stype rls))
+  (compileLangRules error (matchLangRules stype rls))
   (\(LangEvaluator psf) -> psf st)

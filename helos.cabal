@@ -19,6 +19,9 @@ library
         , Helos.Sigon.Schema.String
         , Helos.Sigon.Schema.Chunk
         , Helos.Sigon.Lang
+        , Helos.Sigon.Lang1
+        , Helos.Sigon.Lang2
+        , Helos.Sigon.Lang3
         , Helos.SigonUtil
 
     -- Modules included in this library but not exported.
