@@ -181,4 +181,22 @@ runRules eith (RuleSet rls) st stype = peEmbedChunkMono
       Left ermsg -> constParExP (Left ermsg)
   )
 
--- (\emsg -> LangEvaluator $ const $ onError emsg)
+-----
+-----
+
+
+peTokenOrSubOrFin'
+  :: forall w a b.
+     Parser (ChunkMonoS w) (Either String (Parser (ParExS w) (Either String a)))
+  -> Parser (ParExS w) (Either String (Parser (ParExS w) (Either String a)))
+  -> (Either String a)
+  -> Parser (ParExS w) (Either String a)
+peTokenOrSubOrFin' tkParser subParser fin
+  = Parser $ ParExS
+    (\w -> parExSNext (unParser $ peEmbedChunkMono tkParser cont) w)
+    (cont <$> subParser)
+    fin
+  where
+    cont :: Either String (Parser (ParExS w) (Either String a)) -> Parser (ParExS w) (Either String a)
+    cont (Right pa) = pa
+    cont (Left emsg) = constParExP (Left emsg)
