@@ -280,17 +280,18 @@ tokenParser (WSP wspLeading wspTrailing isSep) tokenCont = chunkParser
 
 -- | TODO: extend readable domain
 readIntChunkMono :: Parser (ChunkMonoS Word8) (Maybe Int)
-readIntChunkMono = go 0 False
+readIntChunkMono = go 0 False (+)
   where
-    go :: Int -> Bool -> Parser (ChunkMonoS Word8) (Maybe Int)
-    go acc valid = Parser $ ChunkMonoS
+    go :: Int -> Bool -> (Int -> Int -> Int) -> Parser (ChunkMonoS Word8) (Maybe Int)
+    go acc haveDigit op = Parser $ ChunkMonoS
       (\w -> case w2c w of
           n | n `elem` ['0', '1' .. '9'] ->
-              Right (go (acc * 10 + fromIntegral (digitToInt n)) True)
-          _ -> Left (False, if valid then Just acc else Nothing)
+              Right $ go ((acc * 10) `op` (fromIntegral $ digitToInt n)) True op
+          '-' | haveDigit == False -> Right $ go 0 False (-)
+          _ -> Left (False, if haveDigit then Just acc else Nothing)
       )
-      (if valid then Just acc else Nothing)
-  
+      (if haveDigit then Just acc else Nothing)
+
 
 constChunkMonoNC :: x -> Parser (ChunkMonoS Word8) x
 constChunkMonoNC x = Parser $ ChunkMonoS
