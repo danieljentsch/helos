@@ -115,10 +115,10 @@ delimConcat (a:as) = a <> LBS.cons (c2w ' ') (delimConcat as)
 -- Lang --
 ----------
 
-data LangEvaluator st resType where
-  LangEvaluator
-    :: (st -> Parser (ParExS Word8) resType)
-    -> LangEvaluator st resType
+data LangEvaluator st resType
+ = LangEvaluator
+ { unLangEvaluator :: st -> Parser (ParExS Word8) resType
+ }
 
 data SomeLangEvaluator typeW st where
   SomeLangEvaluator
