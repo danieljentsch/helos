@@ -33,16 +33,9 @@ data ParExS w s a
   , parExSFin :: a
   }
 
--- TODO: Remove ?
-data ParExSwitch u r t
-  = ParExSwitch
-  { pesSub :: Parser u r
-  , pesFin :: t
-  }
-
 -- TODO: Rename (remove dash from name) ?
-data ParExSwitch' s a
-  = ParExSwitch'
+data ParExSwitch s a
+  = ParExSwitch
   { pesSub' :: s (s a)
   , pesFin' :: a
   }
@@ -437,13 +430,13 @@ peEmbedChunkMono pa cont = go pa
 peEmbedString
   :: forall w a b.
      Parser (StringS w) b
-  -> (b -> ParExSwitch' (Parser (ParExS w)) a)
+  -> (b -> ParExSwitch (Parser (ParExS w)) a)
   -> Parser (ParExS w) a
 peEmbedString stringP cont = go stringP
   where
     go :: Parser (StringS w) b -> Parser (ParExS w) a
     go (Parser (StringS sn sf)) =
-      let ParExSwitch' sub' fin' = cont sf
+      let ParExSwitch sub' fin' = cont sf
       in  Parser $ ParExS
           (\w -> go $ sn w)
           sub'
