@@ -24,36 +24,62 @@ instance Functor s => Functor (StringS w s) where
     (fmap f . next')
     (f fin')
 
-readInt :: Parser (StringS Word8) (Maybe Int)
-readInt = go 0 False
+sConst :: x -> Parser (StringS w) x
+sConst val = go
   where
-    go :: Int -> Bool -> Parser (StringS Word8) (Maybe Int)
-    go acc valid = Parser $ StringS
+    go = Parser $ StringS (const go) val
+
+sFin
+  :: forall w x. x -> x -> Parser (StringS w) x
+sFin failRes res = Parser $ StringS
+      (const $ sConst failRes)
+      res
+
+-------------
+-- Parsers --
+-------------
+
+aux_sReadInt
+  :: Bool
+  -> Int
+  -> Bool
+  -> (Int -> Int -> Int)
+  -> Parser (StringS Word8) (Either String Int)
+aux_sReadInt = go
+  where
+    go allowNeg acc haveDigit op = Parser $ StringS
       (\w -> case w2c w of
           n | n `elem` ['0', '1' .. '9'] ->
-                go (acc * 10 + fromIntegral (digitToInt n)) True
-          _ -> error "expected digit"
+                go
+                allowNeg
+                ((acc * 10) `op` (fromIntegral (digitToInt n)))
+                True
+                op
+          '-' | haveDigit == False && allowNeg -> go allowNeg 0 False (-)
+          _ -> sConst (Left "expected digit")
       )
-      (if valid then Just acc else Nothing)
+      (if haveDigit then Right acc else Left "expected Int")
 
-isOpSym :: Word8 -> Bool
-isOpSym w = case w2c w of
-  c | c `elem` ['*', '+', '-', '/', '.', '_', '|', ':', ';', '\\'] -> True
-  _ -> False
+sReadInt :: Parser (StringS Word8) (Either String Int)
+sReadInt = aux_sReadInt True 0 False (+)
 
-readOp :: Parser (StringS Word8) LBS.ByteString
-readOp = go LBS.empty
+sReadPosInt :: Parser (StringS Word8) (Either String Int)
+sReadPosInt = aux_sReadInt False 0 False (+)
+
+sReadCertainChars
+  :: (Word8 -> Bool)
+  -> Parser (StringS Word8) (Either String LBS.ByteString)
+sReadCertainChars isValidChar = go LBS.empty
   where
-    go :: LBS.ByteString -> Parser (StringS Word8) LBS.ByteString
     go revAcc = Parser $ StringS
-      (\w -> if isOpSym w
+      (\w -> if isValidChar w
              then go (LBS.cons w revAcc)
-             else error "expected digit"
+             else sConst (Left "found invalid character")
       )
-      (LBS.reverse revAcc)
+      (Right $ LBS.reverse revAcc)
 
-readString :: Parser (StringS Word8) LBS.ByteString
-readString = go LBS.empty
+sReadString :: Parser (StringS Word8) LBS.ByteString
+sReadString = go LBS.empty
   where
     go :: LBS.ByteString -> Parser (StringS Word8) LBS.ByteString
     go revAcc = Parser $ StringS

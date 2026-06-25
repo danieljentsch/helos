@@ -154,7 +154,7 @@ rdOpLang (RdLangState rls) = rdEmbedChunkMono
   )
   where
     readArgs op revAcc = rdTokenOrSubOrFin
-      (cmStringSkipTrailing isWS readString)
+      (cmStringSkipTrailing isWS sReadString)
       (\bs -> readArgs op (bs:revAcc))
       id
       (\bs -> readArgs op (bs:revAcc))

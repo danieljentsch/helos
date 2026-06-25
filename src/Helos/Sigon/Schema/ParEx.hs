@@ -370,7 +370,7 @@ argCol isDelim tkR subP cll = go []
       tkParser
       ((\v -> peSkipLeading isDelim (go (v : revAcc))) <$> subP)
       (cll (reverse revAcc))
-    tkParser = cmStringSkipTrailing isDelim readString
+    tkParser = cmStringSkipTrailing isDelim sReadString
 
 peSkipLeading :: (w -> Bool) -> Parser (ParExS w) a -> Parser (ParExS w) a
 peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))

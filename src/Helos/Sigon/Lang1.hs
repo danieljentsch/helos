@@ -91,7 +91,7 @@ rOpLang = rEmbedChunkMono
   where
     readArgs op revAcc = rTokenOrSubOrFin
       (\bs -> readArgs op (bs:revAcc))
-      (cmStringSkipTrailing isWS readString)
+      (cmStringSkipTrailing isWS sReadString)
       (\bs -> readArgs op (bs:revAcc))
       (op $ reverse revAcc)
 
