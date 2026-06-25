@@ -88,13 +88,13 @@ mapChunkS f sf tf (ChunkS cnext' cfin') = ChunkS
   (tf cfin')
 -}
 
--- for defining Applicative and Monad instances for (Parser (ChunkS w))
-modChunkSP
+-- for defining Applicative and Monad instances for (Parser (ChunkMonoS w))
+modChunkMonoSP
   :: forall a b w.
      (a -> Parser (ChunkMonoS w) b)
   -> Parser (ChunkMonoS w) a
   -> Parser (ChunkMonoS w) b
-modChunkSP n = go
+modChunkMonoSP n = go
   where
     go :: Parser (ChunkMonoS w) a -> Parser (ChunkMonoS w) b
     go (Parser (ChunkMonoS next fin)) = Parser $ ChunkMonoS
@@ -139,11 +139,11 @@ instance Applicative (Parser (ChunkMonoS w)) where
     (const $ Left (False, a))
     a
   (<*>) f a =
-    (modChunkSP (\fv -> fmap fv a) f)
+    (modChunkMonoSP (\fv -> fmap fv a) f)
 
 instance Monad (Parser (ChunkMonoS w)) where
   return = pure
-  (>>=) a f = modChunkSP f a
+  (>>=) a f = modChunkMonoSP f a
 
 skipSyms :: forall w. (w -> Bool) -> Maybe Int -> Parser (ChunkMonoS w) Bool
 skipSyms isSkippable mLimit = case mLimit of
@@ -203,16 +203,16 @@ readSyms collect isSkippable mLimit initString = case mLimit of
       )
       acc
 
-greedyChunkP :: forall w a. (w -> a -> a) -> a -> Parser (ChunkMonoS w) a
-greedyChunkP collect = go
+greedyChunkMonoP :: forall w a. (w -> a -> a) -> a -> Parser (ChunkMonoS w) a
+greedyChunkMonoP collect = go
   where
     go :: a -> Parser (ChunkMonoS w) a
     go acc = Parser $ ChunkMonoS
       (\w -> Right $ go (collect w acc))
       acc
 
-greedyChunkP' :: forall w a t r . (w -> t -> t) -> (t -> r) -> t -> Parser (ChunkS w r) a
-greedyChunkP' collect cont = go
+greedyChunkP :: forall w a t r . (w -> t -> t) -> (t -> r) -> t -> Parser (ChunkS w r) a
+greedyChunkP collect cont = go
   where
     go :: t -> Parser (ChunkS w r) a
     go acc = Parser $ ChunkS
