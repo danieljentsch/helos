@@ -111,14 +111,14 @@ readInts fromState state = go []
 eval :: forall a. SL3Type a -> L3RuleSet -> Parser (ParExS Word8) a
 eval SL3Ints ruleSet = go
   where
-    go = peSub
-      (\case
+    go = peSub (error "expected subexpression")
+      ((\case
           (SomeLang3Evaluator SL3Ints (Lang3Evaluator ev)) -> peSkipLeading
             isWS
-            (peSub (\res -> peSkipLeading isWS (peFin res)) (ev ruleSet))
+            (peSub (error "expected subexpression") ((\res -> peSkipLeading isWS (peFin (error "expected end of subexpression") res)) <$> (ev ruleSet)))
           _ -> error "case not implemented"
       )
-      (l3RunRules ruleSet SSomeLang3Evaluator)
+      <$> (l3RunRules ruleSet SSomeLang3Evaluator))
 eval _ _ = error "eval not implemented for this type"
 
 readInts' :: L3RuleSet -> Parser (ParExS Word8) [Int]
@@ -135,7 +135,7 @@ stdRules
   [ LangRule (LBSUTF8.fromString "~") LrtPrefixSkip (SomeLang3Evaluator SL3Ints (Lang3Evaluator readInts'))
   , LangRule (LBSUTF8.fromString "+") LrtPrefixSkip (SomeLang3Evaluator SL3Int (Lang3Evaluator $ fmap sum . readInts'))
   , LangRule (LBSUTF8.fromString "*") LrtPrefixSkip (SomeLang3Evaluator SL3Int (Lang3Evaluator $ fmap product . readInts'))
-  , LangRule (LBSUTF8.fromString "readInts") LrtDelim (SomeLang3Evaluator SSomeLang3Evaluator (Lang3Evaluator $ const $ peFin $ SomeLang3Evaluator SL3Ints (Lang3Evaluator readInts')))
+  , LangRule (LBSUTF8.fromString "readInts") LrtDelim (SomeLang3Evaluator SSomeLang3Evaluator (Lang3Evaluator $ const $ peFin (error "expected end of subexpression") $ SomeLang3Evaluator SL3Ints (Lang3Evaluator readInts')))
   , LangRule (LBSUTF8.fromString "apply") LrtDelim (SomeLang3Evaluator SL3Ints (Lang3Evaluator $ eval SL3Ints))
   ]
 

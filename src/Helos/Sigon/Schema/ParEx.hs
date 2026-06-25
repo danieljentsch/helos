@@ -385,20 +385,20 @@ peReadLiteral subP = go LBS.empty
       (fmap (\subBs -> go (acc <> subBs)) subP)
       acc
 
-peFin :: a -> Parser (ParExS w) a
-peFin a = Parser $ ParExS
-  (error "end of expression expected")
-  (error "end of expression expected")
-  a
+peFin :: a -> a -> Parser (ParExS w) a
+peFin failRes res = Parser $ ParExS
+  (const $ peConst failRes)
+  (peConst $ peConst failRes)
+  res
 
 peSub
-  :: (b -> Parser (ParExS w) a)
-  -> Parser (ParExS w) b
+  :: a
+  -> (Parser (ParExS w) (Parser (ParExS w) a))
   -> Parser (ParExS w) a
-peSub cont subP = Parser $ ParExS
-  (error "subexpression expected (found letter instead)")
-  (cont <$> subP)
-  (error "subexpression expected (reached end of expression)")
+peSub failRes subP = Parser $ ParExS
+  (const $ peConst failRes)
+  subP
+  failRes
 
 peConst :: forall w x. x -> Parser (ParExS w) x
 peConst = go

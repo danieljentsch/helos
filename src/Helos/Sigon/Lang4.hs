@@ -234,7 +234,7 @@ stdRules rulesInter
       "readInts"
       LrtDelim
       (SL4Either SSomeLangEvaluator)
-      (const $ peFin $ Right $
+      (const $ peFin (Left "expected end of expression") $ Right $
         SomeLangEvaluator (SL4Either (SL4List SL4Int)) (LangEvaluator $ readInts . rulesInter))
  -- , mkRule "apply" LrtDelim SL4Ints (eval' SL4Ints)
   ]
