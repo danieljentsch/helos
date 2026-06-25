@@ -18,6 +18,7 @@ import qualified Data.ByteString.Lazy as LBS
 import Helos.Sigon.Lang
 import Helos.SigonUtil
 import Helos.Sigon.Schema
+import Helos.Sigon.Schema.String
 import Helos.Sigon.Schema.Chunk
 import Helos.Sigon.Schema.ParEx
 
@@ -69,33 +70,8 @@ lang4Core st@(Lang4State rlset)
 tilt :: forall w a e. e -> Parser (ParExS w) (Either e a)
 tilt emsg = peConst (Left emsg)
 
--- don't use constructor outside of the posInt smart constructor and divideTwoInts
-data PosInt = PosInt Int
-
-posInt :: Int -> Either String PosInt
-posInt a | a > 0     = Right (PosInt a)
-         | otherwise = Left "integer not positive"
-
-divideTwoInts :: (Int, PosInt) -> Int
-divideTwoInts (a, PosInt b) = div a b
-
-sumPosInts :: [PosInt] -> PosInt
-sumPosInts = PosInt . sum . map (\(PosInt x) -> x)
 
 ----
-
-readPosInt :: Parser (ChunkMonoS Word8) (Either String PosInt)
-readPosInt = chk <$> readIntChunkMono
-  where
-    chk (Just i) = posInt i
-    chk Nothing = Left "Expected Positive Integer"
-
-readInt'' :: Parser (ChunkMonoS Word8) (Either String Int)
-readInt'' = chk <$> readIntChunkMono
-  where
-    chk (Just i) = Right i
-    chk Nothing = Left "Expected Integer"
-
 {-
 readInts
   :: TypedParser (SL4Type st) (ParExS Word8)
@@ -123,7 +99,7 @@ readInts
 readInts (TypedParser tp) = go []
   where
     go revAcc = Helos.Sigon.Lang.peTokenOrSubOrFin'
-      (mapRight (\i -> go $ i:revAcc) <$> cmSkipTrailing isWS readInt'')
+      (mapRight (\i -> go $ i:revAcc) <$> cmStringSkipTrailing isWS sReadInt)
       (mapRight (\i -> peSkipLeading isWS $ go $ i:revAcc) <$> tp SL4Int)
       (Right $ reverse revAcc)
 
@@ -133,7 +109,7 @@ readPosInts
 readPosInts (TypedParser tp) = go []
   where
     go revAcc = Helos.Sigon.Lang.peTokenOrSubOrFin'
-      (mapRight (\i -> go $ i:revAcc) <$> cmSkipTrailing isWS readPosInt)
+      (mapRight (\i -> go $ i:revAcc) <$> cmStringSkipTrailing isWS sReadPosInt)
       (mapRight (\i -> peSkipLeading isWS $ go $ i:revAcc) <$> tp SL4PosInt)
       (Right $ reverse revAcc)
 
@@ -150,7 +126,7 @@ readSesquiInts (TypedParser tp) = goFirst
   where
     goFirst :: Parser (ParExS Word8) (Either String (Int, PosInt))
     goFirst = Helos.Sigon.Lang.peTokenOrSubOrFin'
-      (mapRight (\i -> goSecond i) <$> cmSkipTrailing isWS readInt'')
+      (mapRight (\i -> goSecond i) <$> cmStringSkipTrailing isWS sReadInt)
       (mapRight (\i -> peSkipLeading isWS $ goSecond i) <$> tp SL4Int)
       (Left "expected int")
     goSecond :: Int ->  Parser (ParExS Word8) (Either String (Int, PosInt))
@@ -159,7 +135,7 @@ readSesquiInts (TypedParser tp) = goFirst
           use i = noMoreInputParExEither "expected end of expresion" (firstInt, i)
       in
         Helos.Sigon.Lang.peTokenOrSubOrFin'
-        (mapRight (\i -> use i) <$> cmSkipTrailing isWS readPosInt)
+        (mapRight (\i -> use i) <$> cmStringSkipTrailing isWS sReadPosInt)
         (mapRight (\i -> peSkipLeading isWS $ use i) <$> tp SL4PosInt)
         (Left "expected positive integer")
 
@@ -173,7 +149,7 @@ readTwoInts (TypedParser tp) = goFirst
       (\case
           Right i -> goSecond i
           Left e -> tilt e)
-      (cmSkipTrailing isWS readInt'')
+      (cmStringSkipTrailing isWS sReadInt)
       (fmap
         (\case
             Right i -> peSkipLeading isWS (goSecond i)
@@ -191,7 +167,7 @@ readTwoInts (TypedParser tp) = goFirst
         (\case
             Right i -> use i
             Left e -> tilt e)
-        (cmSkipTrailing isWS readInt'')
+        (cmStringSkipTrailing isWS sReadInt)
         (fmap
          (\case
              Right i -> peSkipLeading isWS (use i)

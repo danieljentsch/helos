@@ -11,6 +11,7 @@ import Data.Word (Word8)
 import qualified Data.ByteString.Lazy as LBS
 
 import Helos.Sigon.Schema
+import Helos.SigonUtil
 
 
 data StringS w s a
@@ -63,8 +64,9 @@ aux_sReadInt = go
 sReadInt :: Parser (StringS Word8) (Either String Int)
 sReadInt = aux_sReadInt True 0 False (+)
 
-sReadPosInt :: Parser (StringS Word8) (Either String Int)
-sReadPosInt = aux_sReadInt False 0 False (+)
+-- TODO: uses PosInt constructor (which it shouldn't)
+sReadPosInt :: Parser (StringS Word8) (Either String PosInt)
+sReadPosInt = fmap PosInt <$> aux_sReadInt False 0 False (+)
 
 sReadCertainChars
   :: (Word8 -> Bool)

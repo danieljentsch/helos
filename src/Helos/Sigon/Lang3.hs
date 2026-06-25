@@ -17,6 +17,7 @@ import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 import Helos.Sigon.Lang
 import Helos.SigonUtil
 import Helos.Sigon.Schema
+import Helos.Sigon.Schema.String
 import Helos.Sigon.Schema.Chunk
 import Helos.Sigon.Schema.ParEx
 
@@ -94,9 +95,9 @@ readInts fromState state = go []
   where
     go revAcc = Helos.Sigon.Schema.ParEx.peTokenOrSubOrFin
       (\case
-          Just i -> go $ i:revAcc
-          Nothing -> error "expected int or end of expression")
-      (cmSkipTrailing isWS readIntChunkMono)
+          Right i -> go $ i:revAcc
+          Left _ -> error "expected int or end of expression")
+      (cmStringSkipTrailing isWS sReadInt)
       (fmap (\i -> peSkipLeading isWS (go $ i:revAcc)) $ fromState state SL3Int)
       (reverse revAcc)
 

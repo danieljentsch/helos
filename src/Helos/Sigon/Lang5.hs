@@ -73,26 +73,6 @@ l5RulesToTypedParser st
 tilt :: forall w a e. e -> Parser (ParExS w) (Either e a)
 tilt emsg = peConst (Left emsg)
 
--- don't use constructor outside of the posInt smart constructor and divideTwoInts
-data PosInt = PosInt Int
-
-posInt :: Int -> Either String PosInt
-posInt a | a > 0     = Right (PosInt a)
-         | otherwise = Left "integer not positive"
-
-divideTwoInts :: (Int, PosInt) -> Int
-divideTwoInts (a, PosInt b) = div a b
-
-sumPosInts :: [PosInt] -> PosInt
-sumPosInts = PosInt . sum . map (\(PosInt x) -> x)
-
-----
-
-readPosInt :: Parser (ChunkMonoS Word8) (Either String PosInt)
-readPosInt = chk <$> readIntChunkMono
-  where
-    chk (Just i) = posInt i
-    chk Nothing = Left "Expected Positive Integer"
 
 readInts
   :: TypedParser (SL5Type st) (ParExS Word8)
@@ -110,7 +90,7 @@ readPosInts
 readPosInts (TypedParser tp) = go []
   where
     go revAcc = Helos.Sigon.Lang.peTokenOrSubOrFin'
-      (fmap (\i -> go $ i:revAcc) <$> cmSkipTrailing isWS readPosInt)
+      (fmap (\i -> go $ i:revAcc) <$> cmStringSkipTrailing isWS sReadPosInt)
       (fmap (\i -> peSkipLeading isWS $ go $ i:revAcc) <$> tp SL5PosInt)
       (Right $ reverse revAcc)
 
@@ -136,7 +116,7 @@ readSesquiInts (TypedParser tp) = goFirst
           use i = noMoreInputParExEither "expected end of expresion" (firstInt, i)
       in
         Helos.Sigon.Lang.peTokenOrSubOrFin'
-        (fmap (\i -> use i) <$> cmSkipTrailing isWS readPosInt)
+        (fmap (\i -> use i) <$> cmStringSkipTrailing isWS sReadPosInt)
         (fmap (\i -> peSkipLeading isWS $ use i) <$> tp SL5PosInt)
         (Left "expected positive integer")
 

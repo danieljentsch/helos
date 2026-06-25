@@ -32,3 +32,17 @@ enParen' l r m = LBSUTF8.fromString l <> m <> LBSUTF8.fromString r
 unEither :: Either String x -> x
 unEither (Right a) = a
 unEither (Left ermsg) = error ermsg
+
+-- don't use constructor outside of the posInt smart constructor and divideTwoInts
+data PosInt = PosInt Int
+
+posInt :: Int -> Either String PosInt
+posInt a | a > 0     = Right (PosInt a)
+         | otherwise = Left "integer not positive"
+
+divideTwoInts :: (Int, PosInt) -> Int
+divideTwoInts (a, PosInt b) = div a b
+
+sumPosInts :: [PosInt] -> PosInt
+sumPosInts = PosInt . sum . map (\(PosInt x) -> x)
+

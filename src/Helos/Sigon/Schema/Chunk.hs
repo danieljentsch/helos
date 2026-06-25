@@ -15,6 +15,7 @@ import qualified Data.ByteString.Lazy as LBS
 
 import Helos.Sigon.Schema
 import Helos.Sigon.Schema.String
+import Helos.SigonUtil
 
 
 data ChunkS w t s a
@@ -279,20 +280,29 @@ tokenParser (WSP wspLeading wspTrailing isSep) tokenCont = chunkParser
         then (return . Just . tokenCont . LBS.reverse) tokenRev
         else return Nothing
 
--- | TODO: extend readable domain
-readIntChunkMono :: Parser (ChunkMonoS Word8) (Maybe Int)
-readIntChunkMono = go 0 False (+)
+aux_cmMaxReadInt :: Bool -> Parser (ChunkMonoS Word8) (Either String Int)
+aux_cmMaxReadInt allowNeg = go 0 False (+)
   where
-    go :: Int -> Bool -> (Int -> Int -> Int) -> Parser (ChunkMonoS Word8) (Maybe Int)
+    go :: Int -> Bool -> (Int -> Int -> Int) -> Parser (ChunkMonoS Word8) (Either String Int)
     go acc haveDigit op = Parser $ ChunkMonoS
       (\w -> case w2c w of
           n | n `elem` ['0', '1' .. '9'] ->
               Right $ go ((acc * 10) `op` (fromIntegral $ digitToInt n)) True op
-          '-' | haveDigit == False -> Right $ go 0 False (-)
-          _ -> Left (False, if haveDigit then Just acc else Nothing)
+          '-' | haveDigit == False && allowNeg -> Right $ go 0 False (-)
+          _ -> Left (False, if haveDigit then Right acc else failRes)
       )
-      (if haveDigit then Just acc else Nothing)
+      (if haveDigit then Right acc else failRes)
+    failRes = Left
+      ("expected"
+       ++ if allowNeg then "" else " non-negative"
+       ++ " int as prefix")
 
+cmMaxReadInt :: Parser (ChunkMonoS Word8) (Either String Int)
+cmMaxReadInt = aux_cmMaxReadInt True
+
+-- TODO: uses PosInt constructor (which it shouldn't)
+cmMaxReadPosInt :: Parser (ChunkMonoS Word8) (Either String PosInt)
+cmMaxReadPosInt = fmap PosInt <$> aux_cmMaxReadInt False
 
 constChunkMonoNC :: x -> Parser (ChunkMonoS Word8) x
 constChunkMonoNC x = Parser $ ChunkMonoS
