@@ -38,7 +38,8 @@ library
         , binary       >= 0.8  && < 0.9
         , bytestring
         , either
-        , natural-transformation >= 0.4.1 && < 0.5
+        , natural-transformation >= 0.3 && < 0.5
+        , some         ==1.1
         , text
         , utf8-string  >=1.0   && < 1.2
 
