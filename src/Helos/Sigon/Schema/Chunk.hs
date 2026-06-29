@@ -1,4 +1,5 @@
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -9,6 +10,7 @@ import Data.ByteString.Internal (w2c)
 
 import Data.Either.Combinators (mapBoth, mapRight)
 import Data.Function (fix)
+import Data.Maybe (catMaybes)
 import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
@@ -308,3 +310,42 @@ constChunkMonoNC :: x -> Parser (ChunkMonoS Word8) x
 constChunkMonoNC x = Parser $ ChunkMonoS
   (const $ Left (False, x))
   x
+
+cmMerge
+  :: forall w a b.
+     (a -> Either String b)
+  -> (String -> b)
+  -> [Parser (ChunkMonoS w) a]
+  -> Parser (ChunkMonoS w) b
+cmMerge perhapsValid failRes parsers = go (map Right parsers)
+  where
+    go :: [Either b (Parser (ChunkMonoS w) a)] ->  Parser (ChunkMonoS w) b
+    go psToCheck = Parser $ ChunkMonoS
+      (\w -> case sequenceA $ catMaybes $ map (ftrNext w) psToCheck of
+          Left a -> Left (False, a)
+          Right psNextRound -> case psNextRound of
+            [] -> Left (False, failRes "merge with empty result")
+            _ -> Right (go psNextRound)
+      )
+      (case sequenceA $ map ftrFin psToCheck of
+         Left emsg -> failRes emsg
+         Right successes -> case successes of
+           a:_ -> a
+           _   -> failRes "merge with empty result"
+      )
+    ftrNext :: w -> (Either b (Parser (ChunkMonoS w) a)) -> Maybe (Either b (Either b (Parser (ChunkMonoS w) a)))
+    ftrNext w = \case
+      Left b -> Just $ Left b
+      Right (Parser (ChunkMonoS next' _)) ->
+        case next' w of
+          Right nextPars -> Just (Right (Right nextPars))
+          Left (shouldConsume, a) -> case perhapsValid a of
+            Left _ -> Nothing
+            Right b ->
+              if   shouldConsume
+              then Just $ Right $ Left b
+              else Just $ Left b
+    ftrFin :: Either b (Parser (ChunkMonoS w) a) -> Either String b
+    ftrFin = \case
+      Left b -> Right b
+      Right (Parser (ChunkMonoS _ fin')) -> perhapsValid fin'
