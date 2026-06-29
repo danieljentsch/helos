@@ -137,6 +137,8 @@ matchDyn typeRA (Dyn typeRB substance) =
     Just Refl -> Just substance
     _         -> Nothing
 
+data Poly k = Poly (forall a. k a)
+
 type SomeLangEvaluator typeW st = Dyn' typeW (LangEvaluator st)
 
 matchLangRules
