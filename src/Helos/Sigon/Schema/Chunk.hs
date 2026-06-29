@@ -349,3 +349,27 @@ cmMerge perhapsValid failRes parsers = go (map Right parsers)
     ftrFin = \case
       Left b -> Right b
       Right (Parser (ChunkMonoS _ fin')) -> perhapsValid fin'
+
+cmMatchString :: LBS.ByteString -> Parser (ChunkMonoS Word8) Bool
+cmMatchString = go
+  where
+    go :: LBS.ByteString -> Parser (ChunkMonoS Word8) Bool
+    go bs = case LBS.uncons bs of
+      Just (b, br) -> Parser $ ChunkMonoS
+        (\w -> if b == w then Right (go br) else Left (False, False))
+        False
+      Nothing -> Parser $ ChunkMonoS
+        (const $ Left (False, True))
+        True
+
+cmMatchDelimString :: (Word8 -> Bool) -> LBS.ByteString -> Parser (ChunkMonoS Word8) Bool
+cmMatchDelimString isDelim = go
+  where
+    go :: LBS.ByteString -> Parser (ChunkMonoS Word8) Bool
+    go bs = case LBS.uncons bs of
+      Just (b, br) -> Parser $ ChunkMonoS
+        (\w -> if b == w then Right (go br) else Left (False, False))
+        False
+      Nothing -> Parser $ ChunkMonoS
+        (\w ->  Left (False, isDelim w))
+        True
