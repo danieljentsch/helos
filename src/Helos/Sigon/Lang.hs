@@ -126,8 +126,6 @@ data SomeLangEvaluator typeW st where
      -> LangEvaluator st resType
      -> SomeLangEvaluator typeW st
 
---matchEval :: typeW a -> SomeLangEvaluator typeW st -> Maybe (LangEvaluator st a)
---matchEval x (SomeLangEvaluator y ev) = 
 
 matchLangRules
   :: forall typeW st a.
