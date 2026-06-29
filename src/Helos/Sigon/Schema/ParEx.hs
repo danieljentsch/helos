@@ -15,6 +15,7 @@ module Helos.Sigon.Schema.ParEx where
 import Control.Natural ((:~>), unwrapNT)
 import Data.Binary.Get (Get, getWord8, isEmpty, runGet)
 import Data.Bool (bool)
+import Data.Functor.Identity (Identity(..))
 import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
@@ -73,6 +74,19 @@ diagonalParExS = go (POperator id)
        ) <$> go (POperator id)
       )
       acc
+
+peRecord
+  :: forall w.
+     Parser (ParExS w) (Identity (forall a. Parser (ParExS w) a -> a))
+peRecord = cont <$> diagonalParExS
+  where
+    cont
+      :: POperator (ParExS w)
+      -> (Identity (forall a. Parser (ParExS w) a -> a))
+    cont op = Identity $ go op
+    go :: forall a. POperator (ParExS w) -> Parser (ParExS w) a -> a
+    go op fp = parExSFin $ unParser $ unPOperator op fp
+
 
 substParExS
   :: forall w.
