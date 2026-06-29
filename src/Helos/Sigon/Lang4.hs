@@ -61,7 +61,7 @@ data Lang4State = Lang4State (RuleSet (SL4Type Lang4State) Lang4State)
 
 lang4Core :: Lang4State -> TypedParser (SL4Type Lang4State) (ParExS Word8)
 lang4Core st@(Lang4State rlset)
-  = TypedParser $ (\typeR ->  runRules (Eitherificator SL4Either) rlset st typeR)
+  = TypedParser $ (\typeR -> runRules (Eitherificator SL4Either) rlset st typeR)
 
 -------------
 --         --
@@ -113,12 +113,6 @@ readPosInts (TypedParser tp) = go []
       (mapRight (\i -> peSkipLeading isWS $ go $ i:revAcc) <$> tp SL4PosInt)
       (Right $ reverse revAcc)
 
-noMoreInputParExEither :: String -> a -> Parser (ParExS Word8) (Either String a)
-noMoreInputParExEither emsg val = Parser $ ParExS
-  (\_ -> tilt emsg)
-  (peConst (tilt emsg))
-  (Right val)
-
 readSesquiInts
   :: TypedParser (SL4Type st) (ParExS Word8)
   -> Parser (ParExS Word8) (Either String (Int, PosInt))
@@ -132,7 +126,7 @@ readSesquiInts (TypedParser tp) = goFirst
     goSecond :: Int ->  Parser (ParExS Word8) (Either String (Int, PosInt))
     goSecond firstInt =
       let use :: PosInt -> Parser (ParExS Word8) (Either String (Int, PosInt))
-          use i = noMoreInputParExEither "expected end of expresion" (firstInt, i)
+          use i = peFin (Left "expected end of expresion") $ Right (firstInt, i)
       in
         Helos.Sigon.Lang.peTokenOrSubOrFin'
         (mapRight (\i -> use i) <$> cmStringSkipTrailing isWS sReadPosInt)
@@ -161,7 +155,7 @@ readTwoInts (TypedParser tp) = goFirst
     goSecond :: Int ->  Parser (ParExS Word8) (Either String (Int, Int))
     goSecond firstInt =
       let use :: Int -> Parser (ParExS Word8) (Either String (Int, Int))
-          use i = noMoreInputParExEither "expected end of expresion" (firstInt, i)
+          use i = peFin (Left "expected end of expresion") $ Right (firstInt, i)
       in
         Helos.Sigon.Schema.ParEx.peTokenOrSubOrFin
         (\case
