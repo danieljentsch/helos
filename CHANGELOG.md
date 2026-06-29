@@ -10,3 +10,11 @@
 
 * Begin tracking Sigon language framework (under development).
   Still very volatile, sparse documentation.
+
+## 0.3.0.0-dev
+
+not (yet) published
+
+## 0.4.0.0-dev -- 2026-04-04
+
+* New approach, new API, under development
