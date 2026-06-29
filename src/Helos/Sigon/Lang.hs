@@ -126,6 +126,21 @@ data SomeLangEvaluator typeW st where
      -> LangEvaluator st resType
      -> SomeLangEvaluator typeW st
 
+data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
+
+matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
+matchDyn' typeRA (Dyn' typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
+
+data Dyn typeW = forall a. Dyn (typeW a) a
+
+matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
+matchDyn typeRA (Dyn typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
 
 matchLangRules
   :: forall typeW st a.
