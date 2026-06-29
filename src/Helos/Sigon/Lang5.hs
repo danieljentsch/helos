@@ -168,7 +168,7 @@ eval
 eval (StateInter si) SL5Ints evState = go
   where
     go = peSub
-      (\(SomeLangEvaluator SL5Ints (LangEvaluator ev)) -> peSkipLeading
+      (\(Dyn' SL5Ints (LangEvaluator ev)) -> peSkipLeading
           isWS
           (peSub (\res -> peSkipLeading isWS (peFin res)) (ev evState))
       )
@@ -194,7 +194,7 @@ stdRules rulesInter raw
       LrtDelim
       (SL5Either SSomeLangEvaluator)
       (const $ peFin (Left "expected end of expression") $ Right $
-        SomeLangEvaluator (SL5Either (SL5List SL5Int)) (LangEvaluator $ readInts . rulesInter))
+        Dyn' (SL5Either (SL5List SL5Int)) (LangEvaluator $ readInts . rulesInter))
  -- , mkRule "apply" LrtDelim SL5Ints (eval' SL5Ints)
   ]
   where

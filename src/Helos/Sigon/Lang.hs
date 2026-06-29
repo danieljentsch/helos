@@ -120,11 +120,6 @@ data LangEvaluator st resType
  { unLangEvaluator :: st -> Parser (ParExS Word8) resType
  }
 
-data SomeLangEvaluator typeW st where
-  SomeLangEvaluator
-     :: typeW resType
-     -> LangEvaluator st resType
-     -> SomeLangEvaluator typeW st
 
 data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
 
@@ -142,6 +137,8 @@ matchDyn typeRA (Dyn typeRB substance) =
     Just Refl -> Just substance
     _         -> Nothing
 
+type SomeLangEvaluator typeW st = Dyn' typeW (LangEvaluator st)
+
 matchLangRules
   :: forall typeW st a.
      TestEquality typeW
@@ -150,12 +147,8 @@ matchLangRules
   -> [LangRule (LangEvaluator st (Either String a))]
 matchLangRules = filterRules . matchEvaluator
   where
-    matchEvaluator
-      :: forall a'.
-         typeW a'
-      -> SomeLangEvaluator typeW st
-      -> Maybe (LangEvaluator st a')
-    matchEvaluator typeRA (SomeLangEvaluator typeRB ev) =
+    matchEvaluator :: forall a'. typeW a' -> SomeLangEvaluator typeW st -> Maybe (LangEvaluator st a')
+    matchEvaluator typeRA (Dyn' typeRB ev) =
       case testEquality typeRA typeRB of
         Just Refl -> Just ev
         _ -> Nothing
@@ -172,7 +165,7 @@ mkRule str lrt stype ev =
   LangRule
   (LBSUTF8.fromString str)
   lrt
-  (SomeLangEvaluator stype (LangEvaluator ev))
+  (Dyn' stype (LangEvaluator ev))
 
 data Eitherificator typeW
   = Eitherificator
@@ -181,7 +174,6 @@ data Eitherificator typeW
 
 runRules
   :: TestEquality typeW
-    --(forall a'. typeW a' -> SomeLangEvaluator typeW st -> Maybe (LangEvaluator st a'))
   => Eitherificator typeW
   -> RuleSet typeW st
   -> st
