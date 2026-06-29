@@ -441,6 +441,24 @@ peEmbedChunkMono pa cont = go pa
       (parExSSub $ unParser $ cont f)
       (parExSFin $ unParser $ cont f)
 
+peEmbedChunkMonoAsFinal
+  :: b
+  -> Parser (ChunkMonoS w) b
+  -> Parser (ParExS w) b
+peEmbedChunkMonoAsFinal failRes pa = go pa
+  where
+    go (Parser (ChunkMonoS n f)) = Parser $ ParExS
+      (\w -> case n w of
+          Left (consume, res) ->
+            if consume
+            then (peConst failRes) -- w is left over
+            else (peFin failRes res)
+          Right p -> go p
+      )
+      (peConst (peConst failRes))
+      f
+
+
 peEmbedString
   :: forall w a b.
      Parser (StringS w) b
