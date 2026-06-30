@@ -67,7 +67,7 @@ lang4Core st@(Lang4State rlset)
 -------------
 
 tilt :: forall w a e. e -> Parser (ParExS w) (Either e a)
-tilt emsg = constParExP (Left emsg)
+tilt emsg = peConst (Left emsg)
 
 -- don't use constructor outside of the posInt smart constructor and divideTwoInts
 data PosInt = PosInt Int
@@ -140,7 +140,7 @@ readPosInts (TypedParser tp) = go []
 noMoreInputParExEither :: String -> a -> Parser (ParExS Word8) (Either String a)
 noMoreInputParExEither emsg val = Parser $ ParExS
   (\_ -> tilt emsg)
-  (constParExP (tilt emsg))
+  (peConst (tilt emsg))
   (Right val)
 
 readSesquiInts

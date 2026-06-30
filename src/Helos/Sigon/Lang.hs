@@ -178,7 +178,7 @@ runRules eith (RuleSet rls) st stype = peEmbedChunkMono
   (compileLangRules (matchLangRules (unEitherificator eith stype) rls))
   (\case
       Right (LangEvaluator psf) -> psf st
-      Left ermsg -> constParExP (Left ermsg)
+      Left ermsg -> peConst (Left ermsg)
   )
 
 -----
@@ -199,4 +199,4 @@ peTokenOrSubOrFin' tkParser subParser fin
   where
     cont :: Either String (Parser (ParExS w) (Either String a)) -> Parser (ParExS w) (Either String a)
     cont (Right pa) = pa
-    cont (Left emsg) = constParExP (Left emsg)
+    cont (Left emsg) = peConst (Left emsg)
