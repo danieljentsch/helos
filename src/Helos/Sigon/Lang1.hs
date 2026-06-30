@@ -9,19 +9,11 @@
 
 module Helos.Sigon.Lang1 where
 
-import Data.ByteString.Internal (c2w, w2c)
-import Data.Char (digitToInt)
-import Data.Text (Text)
-import Data.Function (fix)
-import Data.Maybe (catMaybes)
 import Data.Word (Word8)
-import Data.Proxy (Proxy(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
-import qualified Data.Text as Text
 
-import Helos.Sigon
 import Helos.Sigon.Lang
 import Helos.SigonUtil
 import Helos.Sigon.Schema
@@ -61,7 +53,7 @@ rTokenOrSubOrFin
   -> (a -> R a)
   -> a
   -> R a
-rTokenOrSubOrFin cont tkParser@(Parser (ChunkMonoS tkNext tkFin)) subR fin =
+rTokenOrSubOrFin cont tkParser subR fin =
   R (rNext $ rEmbedChunkMono tkParser cont) subR fin
 
 runR :: R a -> Parser (ParExS Word8) a
@@ -93,11 +85,10 @@ rReadLangOp = unEither <$> compileLangRules rls
       ]
 
 rOpLang :: R LBS.ByteString
-rOpLang = init
+rOpLang = rEmbedChunkMono
+  rReadLangOp
+  (\case {Right op -> readArgs op []; Left re -> re})
   where
-    init = rEmbedChunkMono
-      rReadLangOp
-      (\case {Right op -> readArgs op []; Left re -> re})
     readArgs op revAcc = rTokenOrSubOrFin
       (\bs -> readArgs op (bs:revAcc))
       (cmStringSkipTrailing isWS readString)

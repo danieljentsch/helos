@@ -144,7 +144,7 @@ instance Monad (Parser (ChunkMonoS w)) where
   (>>=) a f = modChunkSP f a
 
 skipSyms :: forall w. (w -> Bool) -> Maybe Int -> Parser (ChunkMonoS w) Bool
-skipSyms pred mLimit = case mLimit of
+skipSyms isSkippable mLimit = case mLimit of
   Nothing -> go' False
   Just number -> 
     if number < 0
@@ -153,7 +153,7 @@ skipSyms pred mLimit = case mLimit of
   where
     go' :: Bool -> Parser (ChunkMonoS w) Bool
     go' haveSkipped = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Right (go' True)
              else Left (False, haveSkipped)
       )
@@ -161,28 +161,28 @@ skipSyms pred mLimit = case mLimit of
     go :: Bool -> Int -> Parser (ChunkMonoS w) Bool
     go haveSkipped 0 = Parser $ ChunkMonoS (const $ Left (False, haveSkipped)) haveSkipped
     go haveSkipped 1 = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Left (True, True)
              else Left (False, haveSkipped))
       haveSkipped
     go haveSkipped remaining = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Right $ go True (remaining - 1)
              else Left (False, haveSkipped)
       )
       haveSkipped
 
 readSyms :: forall w a. (w -> a -> a) -> (w -> Bool) -> Maybe Int -> a -> Parser (ChunkMonoS w) a
-readSyms collect pred mLimit init = case mLimit of
-  Nothing -> go' init
+readSyms collect isSkippable mLimit initString = case mLimit of
+  Nothing -> go' initString
   Just number -> 
     if number < 0
     then error "expected positive number argument"
-    else go init number
+    else go initString number
   where
     go' :: a -> Parser (ChunkMonoS w) a
     go' acc = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Right $ go' (collect w acc)
              else Left (False, acc)
       )
@@ -190,12 +190,12 @@ readSyms collect pred mLimit init = case mLimit of
     go :: a -> Int -> Parser (ChunkMonoS w) a
     go acc 0         = Parser $ ChunkMonoS (const $ Left (False, acc)) acc
     go acc 1         = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Left (True, collect w acc)
              else Left (False, acc))
       acc
     go acc remaining = Parser $ ChunkMonoS
-      (\w -> if pred w
+      (\w -> if isSkippable w
              then Right $ go (collect w acc) (remaining - 1)
              else Left (False, acc)
       )
@@ -257,7 +257,7 @@ tokenParser
    -> Parser (ChunkMonoS Word8) (Maybe a)
 tokenParser (WSP wspLeading wspTrailing isSep) tokenCont = chunkParser
   where
-    (skipLeadingN, readLeadingN) = case wspLeading of
+    (skipLeadingN , readLeadingN) :: (Maybe Int, Maybe Int) = case wspLeading of
       SkipLeading            -> (Nothing, Just 0)
       SkipOneReadRestLeading -> (Just 1,  Nothing)
       SkipOneLeading         -> (Just 1,  Just 0)
@@ -295,5 +295,5 @@ readIntChunkMono = go 0 False (+)
 
 constChunkMonoNC :: x -> Parser (ChunkMonoS Word8) x
 constChunkMonoNC x = Parser $ ChunkMonoS
-  (\w -> Left (False, x))
+  (const $ Left (False, x))
   x

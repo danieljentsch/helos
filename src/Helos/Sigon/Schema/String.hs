@@ -12,6 +12,7 @@ import qualified Data.ByteString.Lazy as LBS
 
 import Helos.Sigon.Schema
 
+
 data StringS w s a
   = StringS
   { stringSNext :: w -> s a

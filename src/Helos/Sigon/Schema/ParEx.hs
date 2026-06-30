@@ -11,6 +11,7 @@
 
 module Helos.Sigon.Schema.ParEx where
 
+
 import Control.Natural ((:~>), unwrapNT)
 import Data.Binary.Get (Get, getWord8, isEmpty, runGet)
 import Data.Bool (bool)
@@ -454,10 +455,10 @@ argCol isDelim tkR subP cll = go []
   where
     go revAcc = peTokenOrSubOrFin
       (\bs -> go (tkR bs : revAcc))
-      tokenParser
+      tkParser
       ((\v -> peSkipLeading isDelim (go (v : revAcc))) <$> subP)
       (cll (reverse revAcc))
-    tokenParser = cmStringSkipTrailing isDelim readString
+    tkParser = cmStringSkipTrailing isDelim readString
 
 peSkipLeading :: (w -> Bool) -> Parser (ParExS w) a -> Parser (ParExS w) a
 peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))

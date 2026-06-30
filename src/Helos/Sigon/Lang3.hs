@@ -9,25 +9,16 @@
 
 module Helos.Sigon.Lang3 where
 
-import Data.ByteString.Internal (c2w, w2c)
-import Data.Char (digitToInt)
-import Data.Text (Text)
-import Data.Function (fix)
-import Data.Maybe (catMaybes)
 import Data.Word (Word8)
-import Data.Proxy (Proxy(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
-import qualified Data.Text as Text
 
-import Helos.Sigon
 import Helos.Sigon.Lang
 import Helos.SigonUtil
 import Helos.Sigon.Schema
 import Helos.Sigon.Schema.Chunk
 import Helos.Sigon.Schema.ParEx
-import Helos.Sigon.Schema.String
 
 
 ----------------------
@@ -121,12 +112,14 @@ eval :: forall a. SL3Type a -> L3RuleSet -> Parser (ParExS Word8) a
 eval SL3Ints ruleSet = go
   where
     go = peSub
-      (\(SomeLang3Evaluator SL3Ints (Lang3Evaluator ev)) ->  peSkipLeading
-          isWS
-          (peSub (\res -> peSkipLeading isWS (peFin res)) (ev ruleSet))
+      (\case
+          (SomeLang3Evaluator SL3Ints (Lang3Evaluator ev)) -> peSkipLeading
+            isWS
+            (peSub (\res -> peSkipLeading isWS (peFin res)) (ev ruleSet))
+          _ -> error "case not implemented"
       )
       (l3RunRules ruleSet SSomeLang3Evaluator)
-  
+eval _ _ = error "eval not implemented for this type"
 
 readInts' :: L3RuleSet -> Parser (ParExS Word8) [Int]
 readInts' = readInts l3RunRules

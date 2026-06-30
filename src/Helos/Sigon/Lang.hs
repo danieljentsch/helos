@@ -186,7 +186,7 @@ runRules eith (RuleSet rls) st stype = peEmbedChunkMono
 
 
 peTokenOrSubOrFin'
-  :: forall w a b.
+  :: forall w a.
      Parser (ChunkMonoS w) (Either String (Parser (ParExS w) (Either String a)))
   -> Parser (ParExS w) (Either String (Parser (ParExS w) (Either String a)))
   -> (Either String a)

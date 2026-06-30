@@ -9,19 +9,12 @@
 
 module Helos.Sigon.Lang2 where
 
-import Data.ByteString.Internal (c2w, w2c)
-import Data.Char (digitToInt)
-import Data.Text (Text)
-import Data.Function (fix)
 import Data.Maybe (catMaybes)
 import Data.Word (Word8)
-import Data.Proxy (Proxy(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
-import qualified Data.Text as Text
 
-import Helos.Sigon
 import Helos.Sigon.Lang
 import Helos.SigonUtil
 import Helos.Sigon.Schema
@@ -72,7 +65,7 @@ rdEmbedChunkMono pa cont = go pa
 
 rdMatchSub :: (a -> RD st a) -> RD st a
 rdMatchSub cont = RD
-  (\w -> error "expected parenthised subexpression in pattern matching")
+  (const $ error "expected parenthised subexpression in pattern matching")
   id
   cont
   (error "expected parenthised subexpression in pattern matching")
@@ -84,12 +77,7 @@ rdTokenOrSubOrFin
   -> (a -> RD st a)
   -> a
   -> RD st a
-rdTokenOrSubOrFin
-  tkParser@(Parser (ChunkMonoS tkNext tkFin))
-  cont
-  subMod
-  subCont
-  fin
+rdTokenOrSubOrFin tkParser cont subMod subCont fin
   = RD (rdNext $ rdEmbedChunkMono tkParser cont) subMod subCont fin
 
 rdReadLiteral :: RD st LBS.ByteString
@@ -158,14 +146,13 @@ rdReadLangOp rls stype =
   unEither <$> compileLangRules (filterRdRules stype rls)
 
 rdOpLang :: RdLangState -> RD RdLangState LBS.ByteString
-rdOpLang (RdLangState rls) = init
+rdOpLang (RdLangState rls) = rdEmbedChunkMono
+  (rdReadLangOp rls RdSByteString)
+  (\case
+      RdeBsOp op -> readArgs op []
+      RdeBsEval re -> re
+  )
   where
-    init = rdEmbedChunkMono
-      (rdReadLangOp rls RdSByteString)
-      (\case
-          RdeBsOp op -> readArgs op []
-          RdeBsEval re -> re
-      )
     readArgs op revAcc = rdTokenOrSubOrFin
       (cmStringSkipTrailing isWS readString)
       (\bs -> readArgs op (bs:revAcc))

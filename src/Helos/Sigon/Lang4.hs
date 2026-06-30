@@ -14,7 +14,6 @@ import Data.Type.Equality (TestEquality(..), (:~:)(..))
 import Data.Either.Combinators (mapRight)
 
 import qualified Data.ByteString.Lazy as LBS
-import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 import Helos.Sigon.Lang
 import Helos.SigonUtil
