@@ -4,53 +4,146 @@
 
 module Helos.Sigon.Schema.Chunk where
 
-import Data.Either.Combinators (mapBoth)
+import Data.Char (digitToInt)
+import Data.ByteString.Internal (w2c)
+
+import Data.Either.Combinators (mapBoth, mapRight)
+import Data.Function (fix)
+import Data.Word (Word8)
+
+import qualified Data.ByteString.Lazy as LBS
 
 import Helos.Sigon.Schema
+import Helos.Sigon.Schema.String
 
-data ChunkS w s a
+
+data ChunkS w t s a
   = ChunkS
-  { chunkSNext :: w -> Either (Bool, a) (s a)
+  { chunkSNext' :: w -> Either (Bool, a) (s a)
   -- ^ bool is: consume last symbol?
-  , chunkSFin :: a
+  , chunkSFin' :: t
   }
 
--- for defining Applicative and Monad instance for (Parser (ChunkS w))
+data ChunkMonoS w s a
+  = ChunkMonoS
+  { chunkMonoSNext :: w -> Either (Bool, a) (s a)
+  -- ^ bool is: consume last symbol?
+  , chunkMonoSFin :: a
+  }
+
+toChunkMonoP :: Parser (ChunkS w a) a -> Parser (ChunkMonoS w) a
+toChunkMonoP = fix $ \f (Parser (ChunkS next' fin')) ->
+      Parser $ ChunkMonoS (mapRight f . next') fin'
+
+cmSkip :: (w -> Bool) -> a -> Parser (ChunkMonoS w) a
+cmSkip isDelim res = go
+  where
+    go = Parser $ ChunkMonoS
+      (\w -> if isDelim w
+             then Right go
+             else Left (False, res))
+      res
+
+cmSkipTrailing :: forall a w. (w -> Bool) -> Parser (ChunkMonoS w) a -> Parser (ChunkMonoS w) a
+cmSkipTrailing isDelim = go
+  where
+    go :: Parser (ChunkMonoS w) a -> Parser (ChunkMonoS w) a
+    go (Parser (ChunkMonoS restNext restFin)) = Parser $ ChunkMonoS
+      (\w -> if isDelim w
+             then Right (cmSkip isDelim restFin)
+             else mapRight go (restNext w))
+      restFin
+
+cmStringSkipTrailing
+  :: forall a w.
+     (w -> Bool)
+  -> Parser (StringS w) a
+  -> Parser (ChunkMonoS w) a
+cmStringSkipTrailing isDelim = go
+  where
+    go :: Parser (StringS w) a -> Parser (ChunkMonoS w) a
+    go (Parser (StringS n f)) = Parser $ ChunkMonoS
+      (\w -> if isDelim w
+             then Right (cmSkip isDelim f)
+             else Right (go (n w)))
+      f
+
+stringToChunk
+  :: forall w a.
+     Parser (StringS w) a
+  -> Parser (ChunkMonoS w) a
+stringToChunk = go
+  where
+    go :: Parser (StringS w) a -> Parser (ChunkMonoS w) a
+    go (Parser (StringS next' fin')) = Parser $ ChunkMonoS
+      (\w -> Right $ go $ next' w)
+      fin'
+
+{-
+-- DO I STILL NEED THIS?
+mapChunkS :: (a -> b) -> (s a -> s b) -> (t -> t') -> ChunkS w t s a -> ChunkS w t' s b
+mapChunkS f sf tf (ChunkS cnext' cfin') = ChunkS
+  (mapBoth (\(csm, a) -> (csm, f a)) (sf) . cnext')
+  (tf cfin')
+-}
+
+-- for defining Applicative and Monad instances for (Parser (ChunkS w))
 modChunkSP
   :: forall a b w.
-     (a -> Parser (ChunkS w) b)
-  -> Parser (ChunkS w) a
-  -> Parser (ChunkS w) b
+     (a -> Parser (ChunkMonoS w) b)
+  -> Parser (ChunkMonoS w) a
+  -> Parser (ChunkMonoS w) b
 modChunkSP n = go
   where
-    go :: Parser (ChunkS w) a -> Parser (ChunkS w) b
+    go :: Parser (ChunkMonoS w) a -> Parser (ChunkMonoS w) b
+    go (Parser (ChunkMonoS next fin)) = Parser $ ChunkMonoS
+      (\w -> case next w of
+               Left (consume, a) ->
+                 if   consume
+                 then Right $ n a
+                 else chunkMonoSNext (unParser $ n a) w
+               Right p -> Right $ go p
+      )
+      (chunkMonoSFin $ unParser $ n fin)
+
+modChunkSP'
+  :: forall w a b t .
+     (a -> Parser (ChunkS w t) b)
+  -> Parser (ChunkS w t) a
+  -> Parser (ChunkS w t) b
+modChunkSP' n = go
+  where
+    go :: Parser (ChunkS w t) a -> Parser (ChunkS w t) b
     go (Parser (ChunkS next fin)) = Parser $ ChunkS
       (\w -> case next w of
                Left (consume, a) ->
                  if   consume
                  then Right $ n a
-                 else chunkSNext (unParser $ n a) w
+                 else chunkSNext' (unParser $ n a) w
                Right p -> Right $ go p
       )
-      (chunkSFin $ unParser $ n fin)
+      fin
 
+instance Functor s => Functor (ChunkMonoS w s) where
+  fmap f (ChunkMonoS next fin) =
+    ChunkMonoS (mapBoth (\(b, a) -> (b, f a)) (fmap f) . next) (f fin)
 
-instance Functor s => Functor (ChunkS w s) where
+instance Functor s => Functor (ChunkS w t s) where
   fmap f (ChunkS next fin) =
-    ChunkS (mapBoth (\(b, a) -> (b, f a)) (fmap f) . next) (f fin)
+    ChunkS (mapBoth (\(b, a) -> (b, f a)) (fmap f) . next) fin
 
-instance Applicative (Parser (ChunkS w)) where
-  pure a = Parser $ ChunkS
+instance Applicative (Parser (ChunkMonoS w)) where
+  pure a = Parser $ ChunkMonoS
     (const $ Left (False, a))
     a
   (<*>) f a =
     (modChunkSP (\fv -> fmap fv a) f)
 
-instance Monad (Parser (ChunkS w)) where
+instance Monad (Parser (ChunkMonoS w)) where
   return = pure
   (>>=) a f = modChunkSP f a
 
-skipSyms :: forall w. (w -> Bool) -> Maybe Int -> Parser (ChunkS w) Bool
+skipSyms :: forall w. (w -> Bool) -> Maybe Int -> Parser (ChunkMonoS w) Bool
 skipSyms pred mLimit = case mLimit of
   Nothing -> go' False
   Just number -> 
@@ -58,28 +151,28 @@ skipSyms pred mLimit = case mLimit of
     then error "expected positive number argument"
     else go False number
   where
-    go' :: Bool -> Parser (ChunkS w) Bool
-    go' haveSkipped = Parser $ ChunkS
+    go' :: Bool -> Parser (ChunkMonoS w) Bool
+    go' haveSkipped = Parser $ ChunkMonoS
       (\w -> if pred w
              then Right (go' True)
              else Left (False, haveSkipped)
       )
       haveSkipped
-    go :: Bool -> Int -> Parser (ChunkS w) Bool
-    go haveSkipped 0 = Parser $ ChunkS (const $ Left (False, haveSkipped)) haveSkipped
-    go haveSkipped 1 = Parser $ ChunkS
+    go :: Bool -> Int -> Parser (ChunkMonoS w) Bool
+    go haveSkipped 0 = Parser $ ChunkMonoS (const $ Left (False, haveSkipped)) haveSkipped
+    go haveSkipped 1 = Parser $ ChunkMonoS
       (\w -> if pred w
              then Left (True, True)
              else Left (False, haveSkipped))
       haveSkipped
-    go haveSkipped remaining = Parser $ ChunkS
+    go haveSkipped remaining = Parser $ ChunkMonoS
       (\w -> if pred w
              then Right $ go True (remaining - 1)
              else Left (False, haveSkipped)
       )
       haveSkipped
 
-readSyms :: forall w a. (w -> a -> a) -> (w -> Bool) -> Maybe Int -> a -> Parser (ChunkS w) a
+readSyms :: forall w a. (w -> a -> a) -> (w -> Bool) -> Maybe Int -> a -> Parser (ChunkMonoS w) a
 readSyms collect pred mLimit init = case mLimit of
   Nothing -> go' init
   Just number -> 
@@ -87,23 +180,114 @@ readSyms collect pred mLimit init = case mLimit of
     then error "expected positive number argument"
     else go init number
   where
-    go' :: a -> Parser (ChunkS w) a
-    go' acc = Parser $ ChunkS
+    go' :: a -> Parser (ChunkMonoS w) a
+    go' acc = Parser $ ChunkMonoS
       (\w -> if pred w
              then Right $ go' (collect w acc)
              else Left (False, acc)
       )
       acc
-    go :: a -> Int -> Parser (ChunkS w) a
-    go acc 0         = Parser $ ChunkS (const $ Left (False, acc)) acc
-    go acc 1         = Parser $ ChunkS
+    go :: a -> Int -> Parser (ChunkMonoS w) a
+    go acc 0         = Parser $ ChunkMonoS (const $ Left (False, acc)) acc
+    go acc 1         = Parser $ ChunkMonoS
       (\w -> if pred w
              then Left (True, collect w acc)
              else Left (False, acc))
       acc
-    go acc remaining = Parser $ ChunkS
+    go acc remaining = Parser $ ChunkMonoS
       (\w -> if pred w
              then Right $ go (collect w acc) (remaining - 1)
              else Left (False, acc)
       )
       acc
+
+greedyChunkP :: forall w a. (w -> a -> a) -> a -> Parser (ChunkMonoS w) a
+greedyChunkP collect = go
+  where
+    go :: a -> Parser (ChunkMonoS w) a
+    go acc = Parser $ ChunkMonoS
+      (\w -> Right $ go (collect w acc))
+      acc
+
+greedyChunkP' :: forall w a t r . (w -> t -> t) -> (t -> r) -> t -> Parser (ChunkS w r) a
+greedyChunkP' collect cont = go
+  where
+    go :: t -> Parser (ChunkS w r) a
+    go acc = Parser $ ChunkS
+      (\w -> Right $ go (collect w acc))
+      (cont acc)
+
+data WspLeading
+  = SkipLeading
+  | SkipOneReadRestLeading
+  | SkipOneLeading
+  | ReadLeading
+  | StopAtLeading
+  deriving Eq
+
+data WspTrailing
+  = SkipTrailing
+  | SkipOneTrailing
+  | ReadTrailing
+  | StopAtTrailing
+  deriving Eq
+
+-- | WSP (White Space Policy)
+data WSP = WSP WspLeading WspTrailing (Word8 -> Bool)
+
+data ReadTokenPhase -- todo: rename phases?
+  = RtpPreToken -- token not yet entered
+  | RtpInToken -- token entered
+  | RtpPostToken -- 
+
+data ReadTokenWsPhase
+  = RtpwLeading
+  | RtpwTrailing
+
+data ReadTokenTokenState
+  = RttsHave
+  | RttsNot
+
+tokenParser
+  :: forall a.
+     WSP
+     -- ^ white space policy
+   -> (LBS.ByteString -> a)
+      -- ^ handler for token (might be applied to empty ByteString)
+   -> Parser (ChunkMonoS Word8) (Maybe a)
+tokenParser (WSP wspLeading wspTrailing isSep) tokenCont = chunkParser
+  where
+    (skipLeadingN, readLeadingN) = case wspLeading of
+      SkipLeading            -> (Nothing, Just 0)
+      SkipOneReadRestLeading -> (Just 1,  Nothing)
+      SkipOneLeading         -> (Just 1,  Just 0)
+      ReadLeading            -> (Just 0,  Nothing)
+      StopAtLeading          -> (Just 0,  Just 0)
+    (readTrailingN, skipTrailingN) = case wspTrailing of
+      SkipTrailing           -> (Just 0, Nothing)
+      SkipOneTrailing        -> (Just 0, Just 1)
+      ReadTrailing           -> (Nothing, {- dummy: -} Just 0)
+      StopAtTrailing         -> (Just 0, Just 0)
+    chunkParser = do -- Parser (ChunkMonoS Word8)
+      _                  <- skipSyms isSep skipLeadingN
+      recPreWSRev        <- readSyms LBS.cons isSep readLeadingN LBS.empty
+      recPreWSAndCoreRev <- readSyms LBS.cons (not . isSep) Nothing recPreWSRev
+      tokenRev           <- readSyms LBS.cons isSep readTrailingN recPreWSAndCoreRev
+      skippedPost        <- skipSyms isSep skipTrailingN
+      if (not $ LBS.null tokenRev) || skippedPost
+        then (return . Just . tokenCont . LBS.reverse) tokenRev
+        else return Nothing
+
+-- | TODO: extend readable domain
+readIntChunkMono :: Parser (ChunkMonoS Word8) (Maybe Int)
+readIntChunkMono = go 0 False
+  where
+    go :: Int -> Bool -> Parser (ChunkMonoS Word8) (Maybe Int)
+    go acc valid = Parser $ ChunkMonoS
+      (\w -> case w2c w of
+          n | n `elem` ['0', '1' .. '9'] ->
+              Right (go (acc * 10 + fromIntegral (digitToInt n)) True)
+          _ -> Left (False, if valid then Just acc else Nothing)
+      )
+      (if valid then Just acc else Nothing)
+  

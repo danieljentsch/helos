@@ -1,30 +1,27 @@
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE ImpredicativeTypes #-}
 {-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE NoMonomorphismRestriction #-}
 
 module Helos.Sigon.Schema.ParEx where
 
--- import Control.Monad (join)
--- import Control.Monad.Identity (Identity(..))
+import Control.Natural ((:~>), unwrapNT)
 import Data.Binary.Get (Get, getWord8, isEmpty {-, runGet-})
 import Data.Bool (bool)
--- import Data.Function (fix)
--- import Data.Maybe (fromJust)
 import Data.Word (Word8)
 
--- import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 import qualified Data.ByteString.Lazy as LBS
--- import qualified Data.Text as Text
--- import qualified Data.Text.Encoding
 
 import Helos.Sigon.Schema
 
-import Helos.Sigon.Schema.Token
+import Helos.Sigon.Schema.String
+import Helos.Sigon.Schema.Chunk
 import Helos.SigonUtil
 
 data ParExS w s a
@@ -33,6 +30,103 @@ data ParExS w s a
   , parExSSub :: s (s a)
   , parExSFin :: a
   }
+
+
+-- TODO: Remove ?
+data ParExSwitch u r t
+  = ParExSwitch
+  { pesSub :: Parser u r
+  , pesFin :: t
+  }
+
+-- TODO: Rename (remove dash from name) ?
+data ParExSwitch' s a
+  = ParExSwitch'
+  { pesSub' :: s (s a)
+  , pesFin' :: a
+  }
+
+mapParExSwitch
+  :: Functor (Parser u)
+  => (r -> r')
+  -> (t -> t')
+  -> ParExSwitch u r t
+  -> ParExSwitch u r' t'
+mapParExSwitch rf tf (ParExSwitch sub' fin') = ParExSwitch
+  (rf <$> sub')
+  (tf fin')
+
+-- Begin: attempt at making it state based
+data PolymorphSub st r = forall v. PolymorphSub (st v) (v -> r)
+
+data ParExSke w n su res
+  = ParExSke
+  { parExSkeNext :: w -> n
+  , parExSkeSub :: su
+  , parExSkeFin :: res
+  }
+
+data ParExState w st r
+  = ParExState
+  { parExStateNext :: w -> ParExState w st r
+  , parExStateSub :: PolymorphSub st r
+  , parExStateFin :: r
+  , parExStateCont :: st r -> ParExState w st r -- more of an expression-global thing?
+  }
+
+{-
+data ParExState w st r
+  = ParExState
+  { parExState :: st r -> ParExSke w () () () --ParExState w st r
+  }
+-}
+
+--type family MState a where
+--   MState Int = ()
+
+{-
+mcalc :: forall w r. ParExState w MState r
+mcalc = go
+  where
+    readOp :: ParExState w st Int
+    readOp = ParExState
+      (\w -> go
+        (case w2c w of
+           '*' -> product
+           '+' -> sum
+        )
+        []
+        Nothing
+      )
+      (error "expected operator, got parenthised subexpression")
+      (error "expected operator, got end of subexpression")
+      (error "not required")
+    go :: ([Int] -> Int) -> [Int] -> Maybe Int -> ParExState
+    go op revAcc currentInt = ParExState
+      (\w -> case w2c w of
+         ' ' -> case currentInt of
+           Nothing -> go op revAcc Nothing
+           Just n -> go op (n:revAcc) Nothing
+         d -> case tryReadDigit d of
+           d' -> case currentInt of
+             Nothing -> go op revAcc (Just d')
+             Just n -> go op revAcc (Just $ n * 10 + d)
+           _  -> error "expected space or digit, got some other symbol"
+      )
+      (PolymorphSub () id)
+      (op (reverse revAcc))
+      ()
+-}
+-- End
+
+parExSRecMap :: forall w. SchemaRecMap (ParExS w)
+parExSRecMap = SchemaRecMap go
+  where
+    go :: forall s s' a. (Functor s, Functor s') => (s :~> s') -> ParExS w s a -> ParExS w s' a
+    go nt (ParExS next' sub' fin') = ParExS
+      (unwrapNT nt . next')
+      (unwrapNT nt <$> unwrapNT nt sub')
+      fin'
 
 instance Functor s => Functor (ParExS w s) where
   fmap f (ParExS next' sub' fin') =
@@ -85,7 +179,11 @@ substParExS placeHolder = go (const $ POperator id)
       )
       acc
 
-lambdaTest :: Word8 -> Parser (ParExS Word8) a -> Parser (ParExS Word8) a -> Parser (ParExS Word8) a
+lambdaTest
+  :: Word8
+  -> Parser (ParExS Word8) a
+  -> Parser (ParExS Word8) a
+  -> Parser (ParExS Word8) a
 lambdaTest lambdaSym finalParser prevParser = Parser $ ParExS
   (parExSNext (unParser prevParser))
   (let parser' = parExSSub $ unParser prevParser
@@ -309,35 +407,78 @@ collectArgs wsp fromToken subCollector cont = go []
      You can think of this as the data for a collector but with the Word8
      handler replaced by a handler for a whole token.
 -}
-tryToken
-  :: Parser (TokenS w) a
+peTryToken
+  :: Parser (ChunkMonoS w) (Maybe a)
   -> (a -> Parser (ParExS w) b)
   -> Parser (ParExS w) b
   -> Parser (ParExS w) b
-tryToken tkPars' cont d = go tkPars'
+peTryToken tkPars' cont d = go tkPars'
   where
-    go tkPars = Parser $ ParExS
-      (\w -> case tokenSNext (unParser tkPars) w of
+    go (Parser (ChunkMonoS tkNext tkFin)) = Parser $ ParExS
+      (\w -> case tkNext w of
           Left (consume, mA) ->
-            let pa = case mA of
+            let c = if consume
+                    then id
+                    else flip parExSNext w . unParser
+                pa = case mA of
                        Just p -> cont p
                        Nothing -> d
-                pa' = if consume
-                      then pa'
-                      else parExSNext (unParser $ pa) w
-            in pa'
+            in c pa
           Right n -> go n
       )
-      (parExSSub $ unParser $ maybe d cont (tokenSFin $ unParser tkPars))
-      (parExSFin $ unParser $ maybe d cont (tokenSFin $ unParser tkPars))
+      (parExSSub $ unParser $ maybe d cont tkFin)
+      (parExSFin $ unParser $ maybe d cont tkFin)
 
+
+peTokenOrSubOrFin
+  :: (b -> Parser (ParExS w) a)
+  -> Parser (ChunkMonoS w) b
+  -> Parser (ParExS w) (Parser (ParExS w) a)
+  -> a
+  -> Parser (ParExS w) a
+peTokenOrSubOrFin cont tkParser subParser fin = Parser $ ParExS
+    (\w -> parExSNext (unParser (peEmbedChunkMono tkParser cont)) w)
+    subParser
+    fin
+
+peSkipLeading :: (w -> Bool) -> Parser (ParExS w) a -> Parser (ParExS w) a
+peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))
+
+peReadLiteral
+  :: Parser (ParExS Word8) LBS.ByteString
+  -> Parser (ParExS Word8) LBS.ByteString
+peReadLiteral subP = go LBS.empty
+  where
+    go acc = Parser $ ParExS
+      (\w -> go (acc <> LBS.singleton w))
+      (fmap (\subBs -> go (acc <> subBs)) subP)
+      acc
+
+peFin :: a -> Parser (ParExS w) a
+peFin a = Parser $ ParExS
+  (error "end of expression expected")
+  (error "end of expression expected")
+  a
+
+peSub
+  :: (b -> Parser (ParExS w) a)
+  -> Parser (ParExS w) b
+  -> Parser (ParExS w) a
+peSub cont subP = Parser $ ParExS
+  (error "subexpression expected (found letter instead)")
+  (cont <$> subP)
+  (error "subexpression expected (reached end of expression)")
+
+{-
 data Rule' r mode
   = Rule'
   { ruleNext' :: mode -> Bool -> Parser (TokenS Word8) (mode, r -> r)
   , ruleSub'  :: mode -> (mode, r -> (mode, r -> r))
   , ruleEnd'  :: mode -> r
   }
+-}
 
+{-
 data Rule r s mode
   = Rule
   { ruleInitState :: s
@@ -345,8 +486,9 @@ data Rule r s mode
   , ruleSub  :: mode -> s -> (mode, r -> (mode, s))
   , ruleEnd  :: mode -> s -> r
   }
+-}
 
-
+{-
 errorParser :: Parser (ParExS w) a
 errorParser = Parser $ ParExS (error "") (error "") (error "")
 
@@ -377,6 +519,9 @@ parseByRule' (Rule' rNext rSub rEnd) = go id
 --    cont :: (mode, Schnax r) -> Parser (ParExS Word8) r
 --    cont (mode, schnax) = fmap (rcont . Just) (go False mode)
 
+-}
+
+{-
 parseByRule
   :: forall r s mode.
      Rule r s mode
@@ -402,7 +547,59 @@ parseByRule (Rule rInit rNext rSub rEnd) = go
           )
           (rEnd mode state)
       )
+-}
 
+pesReadDelim
+  :: forall w a r.
+     (w -> Bool)
+  -> (r -> (Parser (ParExS w) a))
+  -> Parser (StringS w) r
+  -> Parser (ParExS w) a
+pesReadDelim isDelim cont = go
+  where
+    go :: Parser (StringS w) r -> Parser (ParExS w) a
+    go (Parser (StringS snext' sfin')) =
+      let pa = cont sfin'
+      in Parser $ ParExS
+         (\w -> if isDelim w
+                then pa
+                else go (snext' w)
+         )
+         (parExSSub (unParser pa))
+         (parExSFin (unParser pa))
+
+peEmbedChunkMono
+  :: Parser (ChunkMonoS w) b
+  -> (b -> Parser (ParExS w) a)
+  -> Parser (ParExS w) a
+peEmbedChunkMono pa cont = go pa
+  where
+    go (Parser (ChunkMonoS n f)) = Parser $ ParExS
+      (\w -> case n w of
+          Left (consume, res) ->
+            let c = if consume
+                    then id
+                    else flip parExSNext w . unParser
+            in c (cont res)
+          Right p -> go p
+      )
+      (parExSSub $ unParser $ cont f)
+      (parExSFin $ unParser $ cont f)
+
+peEmbedString
+  :: forall w a b.
+     Parser (StringS w) b
+  -> (b -> ParExSwitch' (Parser (ParExS w)) a)
+  -> Parser (ParExS w) a
+peEmbedString stringP cont = go stringP
+  where
+    go :: Parser (StringS w) b -> Parser (ParExS w) a
+    go (Parser (StringS sn sf)) =
+      let ParExSwitch' sub' fin' = cont sf
+      in  Parser $ ParExS
+          (\w -> go $ sn w)
+          sub'
+          fin'
 
 -----------------------------------------------------------------------------
 ----- parser operators ------------------------------------------------------

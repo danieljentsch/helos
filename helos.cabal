@@ -16,8 +16,9 @@ library
           Helos.Sigon
         , Helos.Sigon.Schema
         , Helos.Sigon.Schema.ParEx
-        , Helos.Sigon.Schema.Token
+        , Helos.Sigon.Schema.String
         , Helos.Sigon.Schema.Chunk
+        , Helos.Sigon.Lang
         , Helos.SigonUtil
 
     -- Modules included in this library but not exported.
@@ -32,6 +33,7 @@ library
         , binary       >= 0.8  && < 0.9
         , bytestring
         , either
+        , natural-transformation >= 0.4.1 && < 0.5
         , text
         , utf8-string  >=1.0   && < 1.2
 
