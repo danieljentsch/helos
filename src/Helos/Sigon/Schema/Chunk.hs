@@ -106,6 +106,7 @@ modChunkSP n = go
       )
       (chunkMonoSFin $ unParser $ n fin)
 
+-- obsolete?
 modChunkSP'
   :: forall w a b t .
      (a -> Parser (ChunkS w t) b)

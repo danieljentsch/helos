@@ -25,13 +25,13 @@ import Helos.Sigon.Schema.String
 import Helos.Sigon.Schema.Chunk
 import Helos.SigonUtil
 
+
 data ParExS w s a
   = ParExS
   { parExSNext :: w -> s a
   , parExSSub :: s (s a)
   , parExSFin :: a
   }
-
 
 -- TODO: Remove ?
 data ParExSwitch u r t
@@ -47,83 +47,15 @@ data ParExSwitch' s a
   , pesFin' :: a
   }
 
-mapParExSwitch
-  :: Functor (Parser u)
-  => (r -> r')
-  -> (t -> t')
-  -> ParExSwitch u r t
-  -> ParExSwitch u r' t'
-mapParExSwitch rf tf (ParExSwitch sub' fin') = ParExSwitch
-  (rf <$> sub')
-  (tf fin')
-
--- Begin: attempt at making it state based
-data PolymorphSub st r = forall v. PolymorphSub (st v) (v -> r)
-
-data ParExSke w n su res
-  = ParExSke
-  { parExSkeNext :: w -> n
-  , parExSkeSub :: su
-  , parExSkeFin :: res
-  }
-
-data ParExState w st r
-  = ParExState
-  { parExStateNext :: w -> ParExState w st r
-  , parExStateSub :: PolymorphSub st r
-  , parExStateFin :: r
-  , parExStateCont :: st r -> ParExState w st r -- more of an expression-global thing?
-  }
-
-{-
-data ParExState w st r
-  = ParExState
-  { parExState :: st r -> ParExSke w () () () --ParExState w st r
-  }
--}
-
---type family MState a where
---   MState Int = ()
-
-{-
-mcalc :: forall w r. ParExState w MState r
-mcalc = go
-  where
-    readOp :: ParExState w st Int
-    readOp = ParExState
-      (\w -> go
-        (case w2c w of
-           '*' -> product
-           '+' -> sum
-        )
-        []
-        Nothing
-      )
-      (error "expected operator, got parenthised subexpression")
-      (error "expected operator, got end of subexpression")
-      (error "not required")
-    go :: ([Int] -> Int) -> [Int] -> Maybe Int -> ParExState
-    go op revAcc currentInt = ParExState
-      (\w -> case w2c w of
-         ' ' -> case currentInt of
-           Nothing -> go op revAcc Nothing
-           Just n -> go op (n:revAcc) Nothing
-         d -> case tryReadDigit d of
-           d' -> case currentInt of
-             Nothing -> go op revAcc (Just d')
-             Just n -> go op revAcc (Just $ n * 10 + d)
-           _  -> error "expected space or digit, got some other symbol"
-      )
-      (PolymorphSub () id)
-      (op (reverse revAcc))
-      ()
--}
--- End
-
 parExSRecMap :: forall w. SchemaRecMap (ParExS w)
 parExSRecMap = SchemaRecMap go
   where
-    go :: forall s s' a. (Functor s, Functor s') => (s :~> s') -> ParExS w s a -> ParExS w s' a
+    go
+      :: forall s s' a.
+         (Functor s, Functor s')
+      => (s :~> s')
+      -> ParExS w s a
+      -> ParExS w s' a
     go nt (ParExS next' sub' fin') = ParExS
       (unwrapNT nt . next')
       (unwrapNT nt <$> unwrapNT nt sub')
@@ -132,7 +64,6 @@ parExSRecMap = SchemaRecMap go
 instance Functor s => Functor (ParExS w s) where
   fmap f (ParExS next' sub' fin') =
     ParExS (fmap f . next') (fmap (fmap f) sub') (f fin')
-
 
 diagonalParExS :: Parser (ParExS w) (POperator (ParExS w))
 diagonalParExS = go (POperator id)
@@ -196,11 +127,16 @@ lambdaTest lambdaSym finalParser prevParser = Parser $ ParExS
                   then Parser $ ParExS
                        (\bw ->
                           (\substitutor ->
-                             (\substitute -> unPOperator (substitutor substitute) finalParser)
+                             (\substitute ->
+                                 unPOperator
+                                 (substitutor substitute)
+                                 finalParser)
                              <$> diagonalParExS)
                           <$> substParExS bw)
-                       (error "expect placeholder symbol, found subexpression")
-                       (error "expect placeholder symbol, found end of (sub-)expression")
+                       (error "expect placeholder symbol, \
+                              \found subexpression")
+                       (error "expect placeholder symbol, \
+                              \found end of (sub-)expression")
                   else parExSNext (unParser parser'') w
            )
            (parExSSub (unParser parser''))
@@ -210,23 +146,6 @@ lambdaTest lambdaSym finalParser prevParser = Parser $ ParExS
   )
   (parExSFin $ unParser prevParser)
 
-shiftW8 :: Parser (ParExS Word8) a -> Parser (ParExS Word8) a
-shiftW8 prevParser = Parser $ ParExS
-  (parExSNext (unParser prevParser) . (+1))
-  (parExSSub $ unParser prevParser)
-  (parExSFin $ unParser prevParser)
-
-
-{-
-reco :: Parser schema (SSubstrate schema Identity)
-reco = go id
-  where
-    go = Parser $
-      ParExS
-      (\w -> go SSubstrate $ flip parExSNext w)
-      (_)
-      (SSubstrate $ return . parExSFin)
--}
 -----------------------------------------------------------------------------
 ----- substrates ------------------------------------------------------------
 -----------------------------------------------------------------------------
@@ -496,105 +415,6 @@ constParExP = go
       (const (go val))
       (go (go val))
       val
-
-{-
-data Rule' r mode
-  = Rule'
-  { ruleNext' :: mode -> Bool -> Parser (TokenS Word8) (mode, r -> r)
-  , ruleSub'  :: mode -> (mode, r -> (mode, r -> r))
-  , ruleEnd'  :: mode -> r
-  }
--}
-
-{-
-data Rule r s mode
-  = Rule
-  { ruleInitState :: s
-  , ruleNext :: mode -> s -> Bool -> Parser (TokenS Word8) (mode, s)
-  , ruleSub  :: mode -> s -> (mode, r -> (mode, s))
-  , ruleEnd  :: mode -> s -> r
-  }
--}
-
-{-
-errorParser :: Parser (ParExS w) a
-errorParser = Parser $ ParExS (error "") (error "") (error "")
-
-parseByRule'
-  :: forall r mode.
-     Rule' r mode
-  -> Bool
-  -> mode
-  -> Parser (ParExS Word8) r
-parseByRule' (Rule' rNext rSub rEnd) = go id
-  where
-    go :: (r -> r) -> Bool -> mode -> Parser (ParExS Word8) r
-    go rcont firstInParEx mode = tryToken
-      (rNext mode firstInParEx) -- Parser (TokenS w) (mode, Schnax r)
-      (\(mode', pass) ->
-          go (rcont . pass) False mode'
-      )
-      (let (mode', subCont) = rSub mode
-       in Parser $ ParExS
-          (error "This situation should not occur. #1")
-          ((\res ->
-              let (mode'', pass'') = subCont res
-              in go (rcont . pass'') False mode''
-           ) <$> go id True mode'
-          )
-          (rcont (rEnd mode))
-      )
---    cont :: (mode, Schnax r) -> Parser (ParExS Word8) r
---    cont (mode, schnax) = fmap (rcont . Just) (go False mode)
-
--}
-
-{-
-parseByRule
-  :: forall r s mode.
-     Rule r s mode
-  -> Bool
-  -> mode
-  -> s
-  -> Parser (ParExS Word8) r
-parseByRule (Rule rInit rNext rSub rEnd) = go
-  where
-    go :: Bool -> mode -> s -> Parser (ParExS Word8) r
-    go firstInParEx mode state = tryToken
-      (rNext mode state firstInParEx) -- Parser (TokenS w) (mode, Schnax r)
-      (\(mode', state') ->
-          go False mode' state'
-      )
-      (let (_ , subCont) = rSub mode state
-       in Parser $ ParExS
-          (error "This situation should not occur. #1")
-          ((\res ->
-              let (mode'', state'') = subCont res
-              in go False mode'' state''
-           ) <$> go True mode rInit
-          )
-          (rEnd mode state)
-      )
--}
-
-pesReadDelim
-  :: forall w a r.
-     (w -> Bool)
-  -> (r -> (Parser (ParExS w) a))
-  -> Parser (StringS w) r
-  -> Parser (ParExS w) a
-pesReadDelim isDelim cont = go
-  where
-    go :: Parser (StringS w) r -> Parser (ParExS w) a
-    go (Parser (StringS snext' sfin')) =
-      let pa = cont sfin'
-      in Parser $ ParExS
-         (\w -> if isDelim w
-                then pa
-                else go (snext' w)
-         )
-         (parExSSub (unParser pa))
-         (parExSFin (unParser pa))
 
 peEmbedChunkMono
   :: Parser (ChunkMonoS w) b
