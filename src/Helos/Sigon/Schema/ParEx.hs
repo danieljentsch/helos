@@ -49,6 +49,15 @@ instance Schema (ParExS w) where
       <$> peRecord)
     (f f')
 
+pepNext :: w -> Ps (ParExS w) a -> Ps (ParExS w) a
+pepNext = \w b -> parExSNext (unPs b) w
+
+pepSub :: Ps (ParExS w) a -> Ps (ParExS w) (Ps (ParExS w) a)
+pepSub = parExSSub . unPs
+
+pepFin :: Ps (ParExS w) a -> a
+pepFin = parExSFin . unPs
+
 instance (Functor s, Functor sc) => Functor (ParExS w sc s) where
   fmap f (ParExS next' sub' fin') =
     ParExS (fmap f . next') (fmap (fmap f) sub') (f fin')

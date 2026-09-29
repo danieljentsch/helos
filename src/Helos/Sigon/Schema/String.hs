@@ -46,6 +46,9 @@ sFin failRes res = Ps $ StringS
       (const $ sConst failRes)
       res
 
+spFin :: Ps (StringS w) a -> a
+spFin = stringSFin . unPs
+
 -------------
 -- Parsers --
 -------------
