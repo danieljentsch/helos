@@ -28,32 +28,29 @@ import Data.Binary.Get (Get, runGet)
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
-newtype Substrate schema m
-  = Substrate { unSubstrate :: forall a. Parser schema a -> m a }
 
-newtype Parser schema r =
-  Parser { unParser :: schema (Parser schema) r }
+newtype Substrate s m = Substrate { unSubstrate :: forall a. Ps s a -> m a }
 
-data TypedParser typeW schema
-  = TypedParser
-  { unTypedParser :: forall a. typeW a -> Parser schema (Either String a)
+type Bare s r = s (Ps s) (Ps s) r
+
+newtype Ps s r = Ps { unPs :: Bare s r }
+
+data TypedPs typeW s
+  = TypedPs
+  { unTypedPs :: forall a. typeW a -> Ps s (Either String a)
   }
 
 data Const a b = Const a
 
-newtype STrafo schemaA schemaB =
-  STrafo { unSTrafo :: forall m. Substrate schemaA m -> Substrate schemaB m }
+newtype STrafo sA sB =
+  STrafo { unSTrafo :: forall m. Substrate sA m -> Substrate sB m }
 
-instance Functor (schema (Parser schema)) => Functor (Parser schema) where
-  fmap f (Parser coll) = Parser $ fmap f coll
+instance Functor (s (Ps s) (Ps s)) => Functor (Ps s) where
+  fmap f (Ps coll) = Ps $ fmap f coll
 
-newtype SchemaTrafo schemaA schemaB sA sB =
-  SchemaTrafo
-  { unSchemaTrafo :: schemaA sA -> schemaB sB }
-
-newtype ParserTrafo schemaA schemaB =
-  ParserTrafo
-  { unParserTrafo :: forall r. Parser schemaA r -> Parser schemaB r }
+newtype PsTrafo sA sB =
+  PsTrafo
+  { unPsTrafo :: forall r. Ps sA r -> Ps sB r }
 
 runGetString :: Get LBS.ByteString -> String -> String
 runGetString g = LBSUTF8.toString . runGet g . LBSUTF8.fromString
@@ -61,16 +58,16 @@ runGetString g = LBSUTF8.toString . runGet g . LBSUTF8.fromString
 runGetStringShowable :: Show a => Get a -> String -> String
 runGetStringShowable g = show . runGet g . LBSUTF8.fromString
 
-newtype POperator schema
-  = POperator { unPOperator :: forall a. Parser schema a -> Parser schema a }
+newtype POperator s
+  = POperator { unPOperator :: forall a. Ps s a -> Ps s a }
 
-oConcat :: POperator schema -> POperator schema -> POperator schema
+oConcat :: POperator s -> POperator s -> POperator s
 oConcat op2 op1 = POperator (unPOperator op2 . unPOperator op1)
 
 applyMany
-  :: [Parser s a -> Parser s a -> Parser s a] -> Parser s a -> Parser s a
-applyMany mds' orig = finalParser
+  :: [Ps s a -> Ps s a -> Ps s a] -> Ps s a -> Ps s a
+applyMany mds' orig = finalPs
   where
-    finalParser = go orig mds'
+    finalPs = go orig mds'
     go p [] = p
-    go p (md:mds) = go (md finalParser p) mds
+    go p (md:mds) = go (md finalPs p) mds

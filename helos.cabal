@@ -17,7 +17,6 @@ library
         , Helos.Sigon.Schema
         , Helos.Sigon.Schema.ParEx
         , Helos.Sigon.Schema.String
-        , Helos.Sigon.Schema.Chunk
         , Helos.Sigon.Lang
         , Helos.SigonUtil
 

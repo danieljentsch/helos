@@ -22,10 +22,10 @@ import Helos.Sigon.Schema
 import Helos.SigonUtil
 
 
-data ParExS w s a
+data ParExS w sc s a
   = ParExS
   { parExSNext :: w -> s a
-  , parExSSub :: s (s a)
+  , parExSSub :: sc (s a)
   , parExSFin :: a
   }
 
@@ -35,67 +35,68 @@ data ParExSwitch s a
   , pesFin' :: a
   }
 
+peSuspend :: (b -> Ps (ParExS w) a) -> Ps (ParExS w) (b -> a)
+peSuspend cont = fmap (\(PeRecord runP) -> \b -> runP (cont b)) peRecord
 
-instance Functor s => Functor (ParExS w s) where
+instance (Functor s, Functor sc) => Functor (ParExS w sc s) where
   fmap f (ParExS next' sub' fin') =
     ParExS (fmap f . next') (fmap (fmap f) sub') (f fin')
 
-diagonalParExS :: Parser (ParExS w) (POperator (ParExS w))
+diagonalParExS :: Ps (ParExS w) (POperator (ParExS w))
 diagonalParExS = go (POperator id)
   where
-    go :: POperator (ParExS w) -> Parser (ParExS w) (POperator (ParExS w))
-    go acc = Parser $ ParExS
-      (\w -> go $ (POperator $ flip parExSNext w . unParser) `oConcat` acc)
+    go :: POperator (ParExS w) -> Ps (ParExS w) (POperator (ParExS w))
+    go acc = Ps $ ParExS
+      (\w -> go $ (POperator $ flip parExSNext w . unPs) `oConcat` acc)
       ((\inner ->
           go $
           (POperator $
-            parExSFin . unParser . unPOperator inner . parExSSub . unParser)
+            parExSFin . unPs . unPOperator inner . parExSSub . unPs)
           `oConcat`
           acc
        ) <$> go (POperator id)
       )
       acc
 
-data PeRecord w = PeRecord (forall a. Parser (ParExS w) a -> a)
+data PeRecord w = PeRecord (forall a. Ps (ParExS w) a -> a)
 
 peRecord
   :: forall w.
-     Parser (ParExS w) (PeRecord w)
+     Ps (ParExS w) (PeRecord w)
 peRecord = cont <$> diagonalParExS
   where
     cont
       :: POperator (ParExS w)
       -> PeRecord w
---      -> (Identity (forall a. Parser (ParExS w) a -> a))
     cont op = PeRecord $ go op
-    go :: forall a. POperator (ParExS w) -> Parser (ParExS w) a -> a
-    go op fp = parExSFin $ unParser $ unPOperator op fp
+    go :: forall a. POperator (ParExS w) -> Ps (ParExS w) a -> a
+    go op fp = parExSFin $ unPs $ unPOperator op fp
 
 
 substParExS
   :: forall w.
      Eq w
   => w
-  -> Parser (ParExS w) (POperator (ParExS w) -> POperator (ParExS w))
+  -> Ps (ParExS w) (POperator (ParExS w) -> POperator (ParExS w))
 substParExS placeHolder = go (const $ POperator id)
   where
     go
       :: (POperator (ParExS w) -> POperator (ParExS w))
-      -> Parser (ParExS w) (POperator (ParExS w) -> POperator (ParExS w))
-    go acc = Parser $ ParExS 
+      -> Ps (ParExS w) (POperator (ParExS w) -> POperator (ParExS w))
+    go acc = Ps $ ParExS 
       (\w -> if w == placeHolder
              then go $ \substitute -> substitute `oConcat` acc substitute
              else go $ \substitute ->
-                         (POperator $ flip parExSNext w . unParser)
+                         (POperator $ flip parExSNext w . unPs)
                          `oConcat` acc substitute
       )
       ((\inner ->
           go $
           (\substitute ->
              (POperator $
-               parExSFin . unParser
+               parExSFin . unPs
                . unPOperator (inner substitute)
-               . parExSSub . unParser
+               . parExSSub . unPs
              ) `oConcat`
              acc substitute)
        ) <$> go (const $ POperator id)
@@ -104,38 +105,38 @@ substParExS placeHolder = go (const $ POperator id)
 
 lambdaTest
   :: Word8
-  -> Parser (ParExS Word8) a
-  -> Parser (ParExS Word8) a
-  -> Parser (ParExS Word8) a
-lambdaTest lambdaSym finalParser prevParser = Parser $ ParExS
-  (parExSNext (unParser prevParser))
-  (let parser' = parExSSub $ unParser prevParser
-    in Parser $ ParExS
-       (parExSNext (unParser parser'))
-       (let parser'' = parExSSub $ unParser parser'
-        in Parser $ ParExS
+  -> Ps (ParExS Word8) a
+  -> Ps (ParExS Word8) a
+  -> Ps (ParExS Word8) a
+lambdaTest lambdaSym finalPs prevPs = Ps $ ParExS
+  (parExSNext (unPs prevPs))
+  (let parser' = parExSSub $ unPs prevPs
+    in Ps $ ParExS
+       (parExSNext (unPs parser'))
+       (let parser'' = parExSSub $ unPs parser'
+        in Ps $ ParExS
            (\w -> if w == lambdaSym
-                  then Parser $ ParExS
+                  then Ps $ ParExS
                        (\bw ->
                           (\substitutor ->
                              (\substitute ->
                                  unPOperator
                                  (substitutor substitute)
-                                 finalParser)
+                                 finalPs)
                              <$> diagonalParExS)
                           <$> substParExS bw)
                        (error "expect placeholder symbol, \
                               \found subexpression")
                        (error "expect placeholder symbol, \
                               \found end of (sub-)expression")
-                  else parExSNext (unParser parser'') w
+                  else parExSNext (unPs parser'') w
            )
-           (parExSSub (unParser parser''))
-           (parExSFin (unParser parser''))
+           (parExSSub (unPs parser''))
+           (parExSFin (unPs parser''))
        )
-       (parExSFin (unParser parser'))
+       (parExSFin (unPs parser'))
   )
-  (parExSFin $ unParser prevParser)
+  (parExSFin $ unPs prevPs)
 
 -----------------------------------------------------------------------------
 ----- substrates ------------------------------------------------------------
@@ -144,8 +145,8 @@ lambdaTest lambdaSym finalParser prevParser = Parser $ ParExS
 stdGetParExSubstrate :: Substrate (ParExS Word8) Get
 stdGetParExSubstrate = Substrate go
   where
-    go :: forall a. Parser (ParExS Word8) a -> Get a
-    go (Parser (ParExS next' sub' fin')) =
+    go :: forall a. Ps (ParExS Word8) a -> Get a
+    go (Ps (ParExS next' sub' fin')) =
       isEmpty >>= bool
         (getWord8 >>= \w ->
           if w == lp then
@@ -157,20 +158,20 @@ stdGetParExSubstrate = Substrate go
         )
         (return fin')
 
-runStdGetParEx :: Parser (ParExS Word8) a -> LBS.ByteString -> a
+runStdGetParEx :: Ps (ParExS Word8) a -> LBS.ByteString -> a
 runStdGetParEx = runGet . unSubstrate stdGetParExSubstrate
 
 -----------------------------------------------------------------------------
 ----- parsers ---------------------------------------------------------------
 -----------------------------------------------------------------------------
 
-canonicalParExBSParser
+canonicalParExBSPs
   :: (LBS.ByteString -> LBS.ByteString)
-  -> Parser (ParExS Word8) LBS.ByteString
-canonicalParExBSParser enParenP = go id
+  -> Ps (ParExS Word8) LBS.ByteString
+canonicalParExBSPs enParenP = go id
   where
-    go :: forall a. (LBS.ByteString -> a) -> Parser (ParExS Word8) a
-    go cont = Parser $
+    go :: forall a. (LBS.ByteString -> a) -> Ps (ParExS Word8) a
+    go cont = Ps $
       ParExS
       (\w -> go (cont . LBS.cons w))
       (go (\innerBS -> (go (cont . (enParenP innerBS <>)))))
@@ -178,28 +179,50 @@ canonicalParExBSParser enParenP = go id
 
 {-
 peTokenOrSubOrFin
-  :: (b -> Parser (ParExS w) a)
-  -> Parser (ChunkMonoS w) b
-  -> Parser (ParExS w) (Parser (ParExS w) a)
+  :: (b -> Ps (ParExS w) a)
+  -> Ps (ChunkMonoS w) b
+  -> Ps (ParExS w) (Ps (ParExS w) a)
   -> a
-  -> Parser (ParExS w) a
-peTokenOrSubOrFin cont tkParser subParser fin = Parser $ ParExS
-    (\w -> parExSNext (unParser (peEmbedChunkMono tkParser cont)) w)
-    subParser
+  -> Ps (ParExS w) a
+peTokenOrSubOrFin cont tkPs subPs fin = Ps $ ParExS
+    (\w -> parExSNext (unPs (peEmbedChunkMono tkPs cont)) w)
+    subPs
     fin
+<<<<<<< HEAD
+=======
+
+
+argCol
+  :: (Word8 -> Bool)
+  -> (LBS.ByteString -> a)
+  -> Ps (ParExS Word8) a
+  -> ([a] -> b)
+  -> Ps (ParExS Word8) b
+argCol isDelim tkR subP cll = go []
+  where
+    go revAcc = peTokenOrSubOrFin
+      (\bs -> go (tkR bs : revAcc))
+      tkPs
+      ((\v -> peSkipLeading isDelim (go (v : revAcc))) <$> subP)
+      (cll (reverse revAcc))
+    tkPs = cmStringSkipTrailing isDelim sReadString
+
+peSkipLeading :: (w -> Bool) -> Ps (ParExS w) a -> Ps (ParExS w) a
+peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))
+>>>>>>> 86f5616 (Parser -> Ps, and more)
 -}
 
-peFin :: a -> a -> Parser (ParExS w) a
-peFin failRes res = Parser $ ParExS
+peFin :: a -> a -> Ps (ParExS w) a
+peFin failRes res = Ps $ ParExS
   (const $ peConst failRes)
   (peConst $ peConst failRes)
   res
 
-peConst :: forall w x. x -> Parser (ParExS w) x
+peConst :: forall w x. x -> Ps (ParExS w) x
 peConst = go
   where
-    go :: y -> Parser (ParExS w) y
-    go val = Parser $ ParExS
+    go :: y -> Ps (ParExS w) y
+    go val = Ps $ ParExS
       (const (go val))
       (go (go val))
       val
@@ -211,8 +234,8 @@ peConst = go
 recursiveApply :: forall w. POperator (ParExS w) -> POperator (ParExS w)
 recursiveApply (POperator f) = POperator go
   where
-    go :: forall a. Parser (ParExS w) a -> Parser (ParExS w) a
-    go (Parser (ParExS next' sub' fin')) = f $ Parser $ ParExS
+    go :: forall a. Ps (ParExS w) a -> Ps (ParExS w) a
+    go (Ps (ParExS next' sub' fin')) = f $ Ps $ ParExS
       (\w -> go (next' w))
       (go <$> (go sub'))
       fin'

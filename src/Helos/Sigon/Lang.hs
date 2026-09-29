@@ -9,8 +9,8 @@
 
 module Helos.Sigon.Lang where
 
+import Data.Maybe (mapMaybe)
 import Data.ByteString.Internal (c2w)
-import Data.Maybe (catMaybes)
 import Data.Word (Word8)
 import Data.Type.Equality (TestEquality(..), (:~:)(..))
 
@@ -19,17 +19,16 @@ import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 import Helos.SigonUtil
 import Helos.Sigon.Schema
-import Helos.Sigon.Schema.Chunk
 import Helos.Sigon.Schema.ParEx
 
 ----------------
 -- lambdalang --
 ----------------
 
-lambdalang :: Parser (ParExS Word8) LBS.ByteString
+lambdalang :: Ps (ParExS Word8) LBS.ByteString
 lambdalang = unPOperator (recursiveApply $ POperator $ applyMany mods) orig
   where
-    orig = (canonicalParExBSParser $ enParen' "<" ">")
+    orig = (canonicalParExBSPs $ enParen' "<" ">")
     mods = [lambdaTest (c2w '\\'), lambdaTest (c2w '$')]
 
 ----------------
@@ -39,72 +38,21 @@ lambdalang = unPOperator (recursiveApply $ POperator $ applyMany mods) orig
 data LrType = LrtPrefix | LrtPrefixSkip | LrtDelim
   deriving Show
 
+data DelimType = DtPrefix | DtPrefixSkip | DtDelim
+  deriving Show
+
 data LangRule pa = LangRule LBS.ByteString LrType pa
 
 instance Show pa => Show (LangRule pa) where
   show (LangRule x y z) = "\"Langrule " ++ show x ++ show y ++ show z ++ "\""
 
-firstJust :: [Maybe a] -> Maybe a
-firstJust [] = Nothing
-firstJust (Just a:_) = Just a
-firstJust (Nothing:as) = firstJust as
-
-compileLangRules
-  :: forall pa.
-     [LangRule pa]
-  -> Parser (ChunkMonoS Word8) (Either String pa)
-compileLangRules = step
+filterTaggedDyns :: TestEquality typeW => (tag -> Bool) -> typeW a -> [(tag, Dyn typeW)] -> [a]
+filterTaggedDyns selector typeRA = mapMaybe proce
   where
-    step :: [LangRule pa] -> Parser (ChunkMonoS Word8) (Either String pa)
-    step rls = Parser $ ChunkMonoS
-      (\w -> go w rls [])
-      (case firstJust $ map
-          (\(LangRule opN rtype body) ->
-             case LBS.uncons opN of
-               Nothing -> case rtype of
-                 LrtPrefix -> Nothing -- "shouldn't occur (A)"
-                 LrtPrefixSkip -> Nothing -- "shouldn't occur (B)"
-                 LrtDelim -> Just $ body
-               _ -> Nothing
-          )
-          rls
-       of
-         Just x -> Right x
-         Nothing -> Left "no rule applicable (B)"
-      )
-    go
-      :: Word8
-      -> [LangRule pa]
-      -> [LangRule pa]
-      -> Either
-           (Bool, Either String pa)
-           (Parser (ChunkMonoS Word8) (Either String pa))
-    go _ [] [] = Left (False, Left "no rule applicable (A)")
-    go _ [] next = Right $ step (reverse next)
-    go w ((LangRule opN rtype body):rules) next =
-      case LBS.uncons opN of
-        Nothing -> case rtype of
-          LrtPrefix -> Left (False, Left "shouldn't occur (A)")
-          LrtPrefixSkip -> Left (False, Left "shouldn't occur (B)")
-          LrtDelim -> if isWS w
-                      then Right $ cmSkip isWS (Right body)
-                      else go w rules next
-        Just (lopN, ropN) | lopN == w ->
-          if LBS.null ropN
-          then case rtype of
-            LrtPrefix -> Left (True, Right body)
-            LrtPrefixSkip -> Right $ cmSkip isWS (Right body)
-            LrtDelim -> go w rules (LangRule LBS.empty LrtDelim body:next)
-          else go w rules (LangRule ropN rtype body:next)
-        _ -> go w rules next
-
-filterRules :: (a -> Maybe b) -> [LangRule a] -> [LangRule b]
-filterRules filtra = catMaybes . map matcher
-  where
-    matcher (LangRule bs tp pa) =
-      case filtra pa of
-        Nothing -> Nothing
-        Just pb -> Just $ LangRule bs tp pb
+    proce (tag, dyn) =
+      if selector tag
+      then matchDyn typeRA dyn
+      else Nothing
 
 delimConcat :: [LBS.ByteString] -> LBS.ByteString
 delimConcat [] = LBS.empty
@@ -115,9 +63,45 @@ delimConcat (a:as) = a <> LBS.cons (c2w ' ') (delimConcat as)
 -- Lang --
 ----------
 
+{--
+type LState tag typeW = [(tag, Dyn typeW)]
+
+c :: LState tag typeW -> [LapPs (StringS Word8) (Either String b)] -- n
+cm :: LState tag typeW -> LapPs (StringS Word8) (Either String b) -- + n
+a :: LState tag typeW -> [LapPs (StringS Word8) (Either String (LState tag typeW -> Ps (ParExS Word8) (Either String a)))]
+am :: LState tag typeW -> LapPs (StringS Word8) (Either String (LState tag typeW -> Ps (ParExS Word8) (Either String a)))
+
+amoppos :: LState tag typeW -> LState tag typeW -> Ps (ParExS Word8) (Either String a) -- n
+
+-- ?:
+b :: LState tag typeW -> [LapPs (StringS Word8) b]
+bm :: LState tag typeW -> LapPs (StringS Word8) b
+
+x :: LState tag typeW -> [(LState tag typeW -> Ps (ParExS Word8) (Either String a))]
+xp :: LState tag typeW -> (LState tag typeW -> Ps (ParExS Word8) (Either String a)) -- +
+
+--
+c :: typeW b -> LState tag typeW -> [LapPs (StringS Word8) (Either String b)] -- n
+mergeLapps :: [LapPs (StringS Word8) (Either String b)] -> LapPs (StringS Word8) (Either String b)
+LapPs (StringS Word8) (Either String (LState tag typeW -> Ps (ParExS Word8) (Either String a))) -> LState tag typeW -> Ps (ParExS Word8) (Either String a)
+--}
+
+{-
+mergeTokenParsers
+  :: [LapPs (StringS Word8) (Either String b)]
+  -> LapPs (StringS Word8) (Either String b)
+mergeTokenParsers = foldr
+  (\tokenPs acc -> LapPs $ LapTry
+    (either (const $ Left ()) (const $ Righ()) <$> tokenPs)
+    (const acc)
+  )
+  (LapPs $ LapOut $
+    Left "empty merge of partial look-ahead parsers for schema StringS")
+-}
+
 data LangEvaluator st resType
  = LangEvaluator
- { unLangEvaluator :: st -> Parser (ParExS Word8) resType
+ { unLangEvaluator :: st -> Ps (ParExS Word8) resType
  }
 
 
@@ -141,6 +125,7 @@ data Poly k = Poly (forall a. k a)
 
 type SomeLangEvaluator typeW st = Dyn' typeW (LangEvaluator st)
 
+{-
 matchLangRules
   :: forall typeW st a.
      TestEquality typeW
@@ -154,6 +139,7 @@ matchLangRules = filterRules . matchEvaluator
       case testEquality typeRA typeRB of
         Just Refl -> Just ev
         _ -> Nothing
+-}
 
 data RuleSet typeW st = RuleSet [LangRule (SomeLangEvaluator typeW st)]
 
@@ -161,7 +147,7 @@ mkRule
   :: String
   -> LrType
   -> typeW a
-  -> (st -> Parser (ParExS Word8) a)
+  -> (st -> Ps (ParExS Word8) a)
   -> LangRule (SomeLangEvaluator typeW st)
 mkRule str lrt stype ev =
   LangRule

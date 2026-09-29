@@ -1,11 +1,13 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE RankNTypes #-}
+{-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 module Helos.Sigon.Schema.String where
 
 import Data.Char (digitToInt)
 import Data.ByteString.Internal (w2c)
+import Data.Kind (Type)
 import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
@@ -14,25 +16,25 @@ import Helos.Sigon.Schema
 import Helos.SigonUtil
 
 
-data StringS w s a
+data StringS w (sc :: Type -> Type) s a
   = StringS
   { stringSNext :: w -> s a
   , stringSFin :: a
   }
 
-instance Functor s => Functor (StringS w s) where
+instance (Functor s, Functor sc) => Functor (StringS w sc s) where
   fmap f (StringS next' fin') = StringS
     (fmap f . next')
     (f fin')
 
-sConst :: x -> Parser (StringS w) x
+sConst :: x -> Ps (StringS w) x
 sConst val = go
   where
-    go = Parser $ StringS (const go) val
+    go = Ps $ StringS (const go) val
 
 sFin
-  :: forall w x. x -> x -> Parser (StringS w) x
-sFin failRes res = Parser $ StringS
+  :: forall w x. x -> x -> Ps (StringS w) x
+sFin failRes res = Ps $ StringS
       (const $ sConst failRes)
       res
 
@@ -45,10 +47,10 @@ aux_sReadInt
   -> Int
   -> Bool
   -> (Int -> Int -> Int)
-  -> Parser (StringS Word8) (Either String Int)
+  -> Ps (StringS Word8) (Either String Int)
 aux_sReadInt = go
   where
-    go allowNeg acc haveDigit op = Parser $ StringS
+    go allowNeg acc haveDigit op = Ps $ StringS
       (\w -> case w2c w of
           n | n `elem` ['0', '1' .. '9'] ->
                 go
@@ -61,38 +63,38 @@ aux_sReadInt = go
       )
       (if haveDigit then Right acc else Left "expected Int")
 
-sReadInt :: Parser (StringS Word8) (Either String Int)
+sReadInt :: Ps (StringS Word8) (Either String Int)
 sReadInt = aux_sReadInt True 0 False (+)
 
 -- TODO: uses PosInt constructor (which it shouldn't)
-sReadPosInt :: Parser (StringS Word8) (Either String PosInt)
+sReadPosInt :: Ps (StringS Word8) (Either String PosInt)
 sReadPosInt = fmap PosInt <$> aux_sReadInt False 0 False (+)
 
 sReadCertainChars
   :: (Word8 -> Bool)
-  -> Parser (StringS Word8) (Either String LBS.ByteString)
+  -> Ps (StringS Word8) (Either String LBS.ByteString)
 sReadCertainChars isValidChar = go LBS.empty
   where
-    go revAcc = Parser $ StringS
+    go revAcc = Ps $ StringS
       (\w -> if isValidChar w
              then go (LBS.cons w revAcc)
              else sConst (Left "found invalid character")
       )
       (Right $ LBS.reverse revAcc)
 
-sReadString :: Parser (StringS Word8) LBS.ByteString
+sReadString :: Ps (StringS Word8) LBS.ByteString
 sReadString = go LBS.empty
   where
-    go :: LBS.ByteString -> Parser (StringS Word8) LBS.ByteString
-    go revAcc = Parser $ StringS
+    go :: LBS.ByteString -> Ps (StringS Word8) LBS.ByteString
+    go revAcc = Ps $ StringS
       (\w -> go (LBS.cons w revAcc))
       (LBS.reverse revAcc)
 
-readIdempWS :: (Word8 -> Bool) -> Parser (StringS Word8) LBS.ByteString
+readIdempWS :: (Word8 -> Bool) -> Ps (StringS Word8) LBS.ByteString
 readIdempWS isDelim = go False LBS.empty
   where
-    go :: Bool -> LBS.ByteString -> Parser (StringS Word8) LBS.ByteString
-    go lastWasWS revAcc = Parser $ StringS
+    go :: Bool -> LBS.ByteString -> Ps (StringS Word8) LBS.ByteString
+    go lastWasWS revAcc = Ps $ StringS
       (\w -> if isDelim w
              then go True (if lastWasWS then revAcc else LBS.cons w revAcc)
              else go False (LBS.cons w revAcc)
