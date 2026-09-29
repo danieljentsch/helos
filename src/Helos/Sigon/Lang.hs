@@ -12,7 +12,7 @@ module Helos.Sigon.Lang where
 import Data.Maybe (mapMaybe)
 import Data.ByteString.Internal (c2w)
 import Data.Word (Word8)
-import Data.Type.Equality (TestEquality(..), (:~:)(..))
+import Data.Type.Equality (TestEquality(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
@@ -103,23 +103,6 @@ data LangEvaluator st resType
  = LangEvaluator
  { unLangEvaluator :: st -> Ps (ParExS Word8) resType
  }
-
-
-data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
-
-matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
-matchDyn' typeRA (Dyn' typeRB substance) =
-  case testEquality typeRA typeRB of
-    Just Refl -> Just substance
-    _         -> Nothing
-
-data Dyn typeW = forall a. Dyn (typeW a) a
-
-matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
-matchDyn typeRA (Dyn typeRB substance) =
-  case testEquality typeRA typeRB of
-    Just Refl -> Just substance
-    _         -> Nothing
 
 data Poly k = Poly (forall a. k a)
 

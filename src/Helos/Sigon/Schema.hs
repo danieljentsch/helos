@@ -23,9 +23,11 @@
 
 module Helos.Sigon.Schema where
 
+import Data.Maybe (mapMaybe)
 import Data.Binary.Get (Get, runGet)
 import Data.Functor.Identity (Identity(..))
 import Data.Kind (Type)
+import Data.Type.Equality (TestEquality(..), (:~:)(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
@@ -53,6 +55,27 @@ class Schema (s :: (Type -> Type) -> (Type -> Type) -> Type -> Type) where
     -> (p a -> (Identity (forall r. s (Ps s) (Ps s) r -> (Ps s) r)) -> q b)
     -> s (Ps s) p a
     -> s (Ps s) q b
+
+data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
+
+matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
+matchDyn' typeRA (Dyn' typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
+
+data Dyn typeW = forall a. Dyn (typeW a) a
+
+matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
+matchDyn typeRA (Dyn typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
+
+filterDyn :: TestEquality typeW => typeW a -> [Dyn typeW] -> [a]
+filterDyn = mapMaybe . matchDyn
+
+----
 
 data TypedPs typeW s
   = TypedPs
