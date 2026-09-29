@@ -22,10 +22,10 @@ import Helos.Sigon.Schema
 import Helos.SigonUtil
 
 
-data ParExS w sc s a
+data ParExS w pc p a
   = ParExS
-  { parExSNext :: w -> s a
-  , parExSSub :: sc (s a)
+  { parExSNext :: w -> p a
+  , parExSSub :: pc (p a)
   , parExSFin :: a
   }
 

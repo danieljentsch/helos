@@ -16,13 +16,13 @@ import Helos.Sigon.Schema
 import Helos.SigonUtil
 
 
-data StringS w (sc :: Type -> Type) s a
+data StringS w (pc :: Type -> Type) p a
   = StringS
-  { stringSNext :: w -> s a
+  { stringSNext :: w -> p a
   , stringSFin :: a
   }
 
-instance (Functor s, Functor sc) => Functor (StringS w sc s) where
+instance (Functor p, Functor pc) => Functor (StringS w pc p) where
   fmap f (StringS next' fin') = StringS
     (fmap f . next')
     (f fin')
