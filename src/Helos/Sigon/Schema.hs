@@ -23,7 +23,6 @@
 
 module Helos.Sigon.Schema where
 
-import Control.Natural
 import Data.Binary.Get (Get, runGet)
 
 import qualified Data.ByteString.Lazy as LBS
@@ -38,16 +37,6 @@ newtype Parser schema r =
 data TypedParser typeW schema
   = TypedParser
   { unTypedParser :: forall a. typeW a -> Parser schema (Either String a)
-  }
-
-newtype SchemaRecMap schema =
-  SchemaRecMap
-  { unSchemaRecMap
-    :: forall s s' a.
-       (Functor s, Functor s')
-    => (s :~> s')
-    -> schema s a
-    -> schema s' a
   }
 
 data Const a b = Const a

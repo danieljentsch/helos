@@ -12,7 +12,6 @@
 module Helos.Sigon.Schema.ParEx where
 
 
-import Control.Natural ((:~>), unwrapNT)
 import Data.Binary.Get (Get, getWord8, isEmpty, runGet)
 import Data.Bool (bool)
 import Data.Word (Word8)
@@ -39,20 +38,6 @@ data ParExSwitch s a
   { pesSub' :: s (s a)
   , pesFin' :: a
   }
-
-parExSRecMap :: forall w. SchemaRecMap (ParExS w)
-parExSRecMap = SchemaRecMap go
-  where
-    go
-      :: forall s s' a.
-         (Functor s, Functor s')
-      => (s :~> s')
-      -> ParExS w s a
-      -> ParExS w s' a
-    go nt (ParExS next' sub' fin') = ParExS
-      (unwrapNT nt . next')
-      (unwrapNT nt <$> unwrapNT nt sub')
-      fin'
 
 instance Functor s => Functor (ParExS w s) where
   fmap f (ParExS next' sub' fin') =
