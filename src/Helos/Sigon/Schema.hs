@@ -24,6 +24,8 @@
 module Helos.Sigon.Schema where
 
 import Data.Binary.Get (Get, runGet)
+import Data.Functor.Identity (Identity(..))
+import Data.Kind (Type)
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
@@ -35,6 +37,23 @@ type Bare s r = s (Ps s) (Ps s) r
 
 newtype Ps s r = Ps { unPs :: Bare s r }
 
+instance Functor (s (Ps s) (Ps s)) => Functor (Ps s) where
+  fmap f (Ps coll) = Ps $ fmap f coll
+
+class Schema (s :: (Type -> Type) -> (Type -> Type) -> Type -> Type) where
+  schemaRecMap
+    :: Functor pc
+    => (a -> b)
+    -> (p a -> q b)
+    -> s pc p a
+    -> s pc q b
+  schemaFin :: s pc p a -> a
+  schemaX
+    :: (a -> b)
+    -> (p a -> (Identity (forall r. s (Ps s) (Ps s) r -> (Ps s) r)) -> q b)
+    -> s (Ps s) p a
+    -> s (Ps s) q b
+
 data TypedPs typeW s
   = TypedPs
   { unTypedPs :: forall a. typeW a -> Ps s (Either String a)
@@ -44,9 +63,6 @@ data Const a b = Const a
 
 newtype STrafo sA sB =
   STrafo { unSTrafo :: forall m. Substrate sA m -> Substrate sB m }
-
-instance Functor (s (Ps s) (Ps s)) => Functor (Ps s) where
-  fmap f (Ps coll) = Ps $ fmap f coll
 
 newtype PsTrafo sA sB =
   PsTrafo

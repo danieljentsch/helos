@@ -1,4 +1,5 @@
 {-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE ImpredicativeTypes #-}
 {-# LANGUAGE KindSignatures #-}
@@ -13,6 +14,7 @@ module Helos.Sigon.Schema.ParEx where
 
 
 import Data.Binary.Get (Get, getWord8, isEmpty, runGet)
+import Data.Functor.Identity (Identity(..))
 import Data.Bool (bool)
 import Data.Word (Word8)
 
@@ -37,6 +39,15 @@ data ParExSwitch s a
 
 peSuspend :: (b -> Ps (ParExS w) a) -> Ps (ParExS w) (b -> a)
 peSuspend cont = fmap (\(PeRecord runP) -> \b -> runP (cont b)) peRecord
+
+instance Schema (ParExS w) where
+  schemaRecMap f pf (ParExS n' s' f') = ParExS (pf . n') (pf <$> s') (f f')
+  schemaFin (ParExS _ _ f') = f'
+  schemaX f pf (ParExS n' s' f') = ParExS
+    (\w -> pf (n' w) (Identity $ \(ParExS n'' _ _) -> n'' w))
+    ((\(PeRecord rc) -> pf (rc s') (Identity $ \(ParExS _ s'' _) -> rc s''))
+      <$> peRecord)
+    (f f')
 
 instance (Functor s, Functor sc) => Functor (ParExS w sc s) where
   fmap f (ParExS next' sub' fin') =
