@@ -7,7 +7,6 @@ module Helos.Sigon.Schema.String where
 
 import Data.Char (digitToInt)
 import Data.ByteString.Internal (w2c)
-import Data.Functor.Identity (Identity(..))
 import Data.Kind (Type)
 import Data.Word (Word8)
 
@@ -28,12 +27,14 @@ instance (Functor p, Functor pc) => Functor (StringS w pc p) where
     (fmap f . next')
     (f fin')
 
+{-
 instance Schema (StringS w) where
   schemaRecMap f pf (StringS n' f') = StringS (pf . n') (f f')
   schemaFin (StringS _ f') = f'
   schemaX f pf (StringS n' f') = StringS
     (\w -> pf (n' w) (Identity $ \(StringS n'' _) -> n'' w))
     (f f')
+-}
 
 sConst :: x -> Ps (StringS w) x
 sConst val = go

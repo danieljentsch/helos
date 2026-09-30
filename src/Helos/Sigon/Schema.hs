@@ -19,13 +19,13 @@
   Author:   Daniel Jentsch
   License:  See License file in the helos repository root directory
   URL:      <https://github.com/danieljentsch/helos>
+
 -}
 
 module Helos.Sigon.Schema where
 
 import Data.Maybe (mapMaybe)
 import Data.Binary.Get (Get, runGet)
-import Data.Functor.Identity (Identity(..))
 import Data.Kind (Type)
 import Data.Type.Equality (TestEquality(..), (:~:)(..))
 
@@ -35,14 +35,22 @@ import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 newtype Substrate s m = Substrate { unSubstrate :: forall a. Ps s a -> m a }
 
-type Bare s r = s (Ps s) (Ps s) r
-
-newtype Ps s r = Ps { unPs :: Bare s r }
+newtype Ps s r = Ps { unPs :: s (Ps s) (Ps s) r }
 
 instance Functor (s (Ps s) (Ps s)) => Functor (Ps s) where
   fmap f (Ps coll) = Ps $ fmap f coll
 
+data LapPs s r = LapPs { unLapPs :: forall e. (r -> Ps s e) -> Ps s e }
+
+-- data LapPs' s f r =
+--   LapPs' { unLapPs' :: forall e. (f -> P s e) -> (r -> Ps s e) -> Ps s e }
+
+instance Functor (LapPs s) where
+  fmap f (LapPs pa) = LapPs $ \cnt -> pa (cnt . f)
+
+-- ??
 class Schema (s :: (Type -> Type) -> (Type -> Type) -> Type -> Type) where
+{-
   schemaRecMap
     :: Functor pc
     => (a -> b)
@@ -55,6 +63,27 @@ class Schema (s :: (Type -> Type) -> (Type -> Type) -> Type -> Type) where
     -> (p a -> (Identity (forall r. s (Ps s) (Ps s) r -> (Ps s) r)) -> q b)
     -> s (Ps s) p a
     -> s (Ps s) q b
+-}
+  schemaRefl :: Ps s (POperator s)
+
+instance Applicative (LapPs s)
+  where
+    pure a = LapPs ($ a)
+    (<*>) (LapPs fp) (LapPs ap) =
+      LapPs $ \rescnt -> fp (\f -> ap (rescnt . f))
+
+instance Monad (LapPs s)
+  where
+    return = pure
+    (>>=) (LapPs p) c =
+      LapPs $ \rescnt -> p (\pres -> unLapPs (c pres) rescnt)
+
+compJoin
+  :: forall s r.
+     LapPs s (Ps s r)
+  -> Ps s r
+compJoin (LapPs pa) = pa id
+
 
 data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
 
@@ -82,26 +111,35 @@ data TypedPs typeW s
   { unTypedPs :: forall a. typeW a -> Ps s (Either String a)
   }
 
+data TypedLapPs typeW s
+  = TypedLapPs
+  { unTypedLapPs :: forall a. typeW a -> LapPs s (Either String a)
+  }
+
+newtype POperator s
+  = POperator { unPOperator :: forall a. Ps s a -> Ps s a }
+
+lapOperate :: POperator s -> LapPs s a -> LapPs s a
+lapOperate (POperator op) (LapPs pa) = LapPs $ op . pa
+
+oConcat :: POperator s -> POperator s -> POperator s
+oConcat op2 op1 = POperator (unPOperator op2 . unPOperator op1)
+
+---- ??
+
 data Const a b = Const a
 
 newtype STrafo sA sB =
   STrafo { unSTrafo :: forall m. Substrate sA m -> Substrate sB m }
 
 newtype PsTrafo sA sB =
-  PsTrafo
-  { unPsTrafo :: forall r. Ps sA r -> Ps sB r }
+  PsTrafo { unPsTrafo :: forall r. Ps sA r -> Ps sB r }
 
 runGetString :: Get LBS.ByteString -> String -> String
 runGetString g = LBSUTF8.toString . runGet g . LBSUTF8.fromString
 
 runGetStringShowable :: Show a => Get a -> String -> String
 runGetStringShowable g = show . runGet g . LBSUTF8.fromString
-
-newtype POperator s
-  = POperator { unPOperator :: forall a. Ps s a -> Ps s a }
-
-oConcat :: POperator s -> POperator s -> POperator s
-oConcat op2 op1 = POperator (unPOperator op2 . unPOperator op1)
 
 applyMany
   :: [Ps s a -> Ps s a -> Ps s a] -> Ps s a -> Ps s a
