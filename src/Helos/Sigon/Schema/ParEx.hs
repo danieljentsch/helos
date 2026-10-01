@@ -257,18 +257,17 @@ canonicalParExBSPs enParenP = go id
       (go (\innerBS -> (go (cont . (enParenP innerBS <>)))))
       (cont LBS.empty)
 
-{-
 peTokenOrSubOrFin
-  :: (b -> Ps (ParExS w) a)
-  -> Ps (ChunkMonoS w) b
-  -> Ps (ParExS w) (Ps (ParExS w) a)
-  -> a
+  :: forall w a.
+     LapPs (StringS w) a
   -> Ps (ParExS w) a
-peTokenOrSubOrFin cont tkPs subPs fin = Ps $ ParExS
-    (\w -> parExSNext (unPs (peEmbedChunkMono tkPs cont)) w)
-    subPs
-    fin
--}
+  -> a
+  -> LapPs (ParExS w) a
+peTokenOrSubOrFin tkLapPs subPs fin =
+  LapPs $ \acnt -> Ps $ ParExS
+      (\w -> pepNext w $ unLapPs (peEmbedStringLapPs tkLapPs) acnt)
+      (acnt <$> subPs)
+      (pepFin $ acnt fin)
 
 pelappSkipTrailing :: (w -> Bool) -> LapPs (ParExS w) a -> LapPs (ParExS w) a
 pelappSkipTrailing isDelim pa = pa >>= peEmbedStringLapPs . sSkipSyms isDelim
