@@ -51,6 +51,14 @@ sFin failRes res = Ps $ StringS
 spFin :: Ps (StringS w) a -> a
 spFin = stringSFin . unPs
 
+sRefl :: Ps (StringS w) (POperator (StringS w))
+sRefl = go (POperator id)
+  where
+    go :: POperator (StringS w) -> Ps (StringS w) (POperator (StringS w))
+    go acc = Ps $ StringS
+      (\w -> go $ (POperator $ flip stringSNext w . unPs) `oConcat` acc)
+      acc
+
 -------------
 -- Parsers --
 -------------

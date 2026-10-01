@@ -40,6 +40,22 @@ data ParExSwitch pc p a
 peSuspend :: (b -> Ps (ParExS w) a) -> Ps (ParExS w) (b -> a)
 peSuspend cont = fmap (\(PeRecord runP) -> \b -> runP (cont b)) peRecord
 
+peRefl :: Ps (ParExS w) (POperator (ParExS w))
+peRefl = go (POperator id)
+  where
+    go :: POperator (ParExS w) -> Ps (ParExS w) (POperator (ParExS w))
+    go acc = Ps $ ParExS
+      (\w -> go $ (POperator $ flip parExSNext w . unPs) `oConcat` acc)
+      ((\inner ->
+          go $
+          (POperator $
+            parExSFin . unPs . unPOperator inner . parExSSub . unPs)
+          `oConcat`
+          acc
+       ) <$> go (POperator id)
+      )
+      acc
+
 {-
 instance Schema (ParExS w) where
   schemaRecMap f pf (ParExS n' s' f') = ParExS (pf . n') (pf <$> s') (f f')
