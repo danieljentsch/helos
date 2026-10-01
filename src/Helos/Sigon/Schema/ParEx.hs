@@ -20,6 +20,7 @@ import Data.Word (Word8)
 import qualified Data.ByteString.Lazy as LBS
 
 import Helos.Sigon.Schema
+import Helos.Sigon.Schema.String
 import Helos.SigonUtil
 
 
@@ -30,10 +31,10 @@ data ParExS w pc p a
   , parExSFin :: a
   }
 
-data ParExSwitch s a
+data ParExSwitch pc p a
   = ParExSwitch
-  { pesSub' :: s (s a)
-  , pesFin' :: a
+  { pesSub :: pc (p a)
+  , pesFin :: a
   }
 
 peSuspend :: (b -> Ps (ParExS w) a) -> Ps (ParExS w) (b -> a)
@@ -221,28 +222,6 @@ peTokenOrSubOrFin cont tkPs subPs fin = Ps $ ParExS
     (\w -> parExSNext (unPs (peEmbedChunkMono tkPs cont)) w)
     subPs
     fin
-<<<<<<< HEAD
-=======
-
-
-argCol
-  :: (Word8 -> Bool)
-  -> (LBS.ByteString -> a)
-  -> Ps (ParExS Word8) a
-  -> ([a] -> b)
-  -> Ps (ParExS Word8) b
-argCol isDelim tkR subP cll = go []
-  where
-    go revAcc = peTokenOrSubOrFin
-      (\bs -> go (tkR bs : revAcc))
-      tkPs
-      ((\v -> peSkipLeading isDelim (go (v : revAcc))) <$> subP)
-      (cll (reverse revAcc))
-    tkPs = cmStringSkipTrailing isDelim sReadString
-
-peSkipLeading :: (w -> Bool) -> Ps (ParExS w) a -> Ps (ParExS w) a
-peSkipLeading isDelim pa = (peEmbedChunkMono (cmSkip isDelim ()) (const $ pa))
->>>>>>> 86f5616 (Parser -> Ps, and more)
 -}
 
 peFin :: a -> a -> Ps (ParExS w) a
@@ -259,6 +238,36 @@ peConst = go
       (const (go val))
       (go (go val))
       val
+
+s2peEmbed
+  :: Ps (StringS w) (ParExSwitch (Ps (ParExS w)) (Ps (ParExS w)) a)
+  -> Ps (ParExS w) a
+s2peEmbed = go
+  where
+    go :: Ps (StringS w) (ParExSwitch (Ps (ParExS w)) (Ps (ParExS w)) a)
+       -> Ps (ParExS w) a
+    go (Ps (StringS n' f')) = Ps $ ParExS
+      (\w -> go (n' w))
+      (pesSub f')
+      (pesFin f')
+
+pe2sLift
+  :: Ps (ParExS w) a
+  -> Ps (StringS w) (ParExSwitch (Ps (ParExS w)) (Ps (ParExS w)) a)
+pe2sLift = go
+  where
+    go :: Ps (ParExS w) a
+       -> Ps (StringS w) (ParExSwitch (Ps (ParExS w)) (Ps (ParExS w)) a)
+    go (Ps (ParExS n' s' f')) = Ps $ StringS
+      (\w -> go $ n' w)
+      (ParExSwitch s' f')
+
+peEmbedStringLapPs
+  :: forall w r.
+     LapPs (StringS w) r
+  -> LapPs (ParExS w) r
+peEmbedStringLapPs (LapPs spa) =
+  LapPs $ \rpecnt -> s2peEmbed $ spa $ pe2sLift . rpecnt
 
 -----------------------------------------------------------------------------
 ----- parser operators ------------------------------------------------------
