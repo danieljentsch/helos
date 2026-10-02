@@ -215,3 +215,6 @@ slappMatchStringDelim isDelim str' = LapPs $ \cnt ->
           (stringSFin $ unPs $ cnt True)
    in
     go str'
+
+sLapPs2Ps :: a -> LapPs (StringS w) a -> Ps (StringS w) a
+sLapPs2Ps failRes (LapPs pa) = pa (\a -> sFin failRes a)
