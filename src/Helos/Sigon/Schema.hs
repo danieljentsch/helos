@@ -85,6 +85,38 @@ compJoin
   -> Ps s r
 compJoin (LapPs pa) = pa id
 
+infixr 1 >-.
+(>-.) :: LapPs s a -> (a -> Ps s r) -> Ps s r
+(>-.) a f = compJoin (f <$> a)
+
+compEitherJoin
+  :: forall s e r.
+     (Either e r -> Ps s (Either e r))
+  -> LapPs s (Either e (Ps s (Either e r)))
+  -> Ps s (Either e r)
+compEitherJoin constP (LapPs pa) = pa (either (constP . Left) id)
+
+
+compEitherBind
+  :: (Either e r -> Ps s (Either e r))
+  -> LapPs s (Either e a)
+  -> (a -> Ps s (Either e r))
+  -> Ps s (Either e r)
+compEitherBind c a f = compEitherJoin c (fmap f <$> a)
+
+infixr 1 >~:
+(>~:)
+  :: LapPs s (Either e a)
+  -> (a -> (Either e r -> Ps s (Either e r)) -> Ps s (Either e r))
+  -> (Either e r -> Ps s (Either e r)) -> Ps s (Either e r)
+(>~:) a f = \cP -> compEitherBind cP a (flip f cP) --(flip f cP <$> a)
+
+infixr 1 >~.
+(>~.)
+  :: LapPs s (Either e a)
+  -> (a -> Ps s (Either e r))
+  -> (Either e r -> Ps s (Either e r)) -> Ps s (Either e r)
+(>~.) a f = \cP -> compEitherBind cP a f --(flip f cP <$> a)
 
 data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
 
