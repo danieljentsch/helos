@@ -168,6 +168,9 @@ newtype STrafo sA sB =
 newtype PsTrafo sA sB =
   PsTrafo { unPsTrafo :: forall r. Ps sA r -> Ps sB r }
 
+runGetString' :: Get String -> String -> String
+runGetString' g = runGet g . LBSUTF8.fromString
+
 runGetString :: Get LBS.ByteString -> String -> String
 runGetString g = LBSUTF8.toString . runGet g . LBSUTF8.fromString
 
