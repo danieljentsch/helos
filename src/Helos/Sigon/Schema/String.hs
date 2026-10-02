@@ -108,9 +108,9 @@ sSkipSyms isSkippable res = LapPs go
       (stringSFin $ unPs $ acont res)
 
 sReadDelimSkipTrailing
-  :: (Word8 -> Bool)
-  -> Ps (StringS Word8) LBS.ByteString
-  -> LapPs (StringS Word8) LBS.ByteString
+  :: (w -> Bool)
+  -> Ps (StringS w) r
+  -> LapPs (StringS w) r
 sReadDelimSkipTrailing isDelim = go
   where
     go (Ps (StringS n' f')) =
