@@ -357,6 +357,12 @@ peEmbedStringLapPs
 peEmbedStringLapPs (LapPs spa) =
   LapPs $ \rpecnt -> s2peEmbed $ spa $ pe2sLift . rpecnt
 
+peReadDelimToken
+  :: (w -> Bool)
+  -> Ps (StringS w) r
+  -> LapPs (ParExS w) r
+peReadDelimToken isDelim =
+  peEmbedStringLapPs . sReadDelimSkipTrailing isDelim
 -----------------------------------------------------------------------------
 ----- parser operators ------------------------------------------------------
 -----------------------------------------------------------------------------
