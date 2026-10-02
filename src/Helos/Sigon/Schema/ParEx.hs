@@ -269,6 +269,46 @@ peTokenOrSubOrFin tkLapPs subPs fin =
       (acnt <$> subPs)
       (pepFin $ acnt fin)
 
+peSkipLeading :: (w -> Bool) -> Ps (ParExS w) a -> Ps (ParExS w) a
+peSkipLeading isDelim pa =
+  compJoin $ peEmbedStringLapPs $ sSkipSyms isDelim pa
+
+peTokenOrSubOrFinDelim
+  :: forall w a.
+     (w -> Bool)
+  -> Ps (StringS w) a
+  -> Ps (ParExS w) a
+  -> a
+  -> LapPs (ParExS w) a
+peTokenOrSubOrFinDelim isDelim tkP sP f =
+  LapPs $ \acnt -> Ps $ ParExS
+      (\w -> pepNext w $
+        unLapPs
+         (peEmbedStringLapPs (sReadDelimSkipTrailing isDelim tkP))
+         acnt
+      )
+      (peSkipLeading isDelim . acnt <$> sP)
+      (pepFin $ acnt f)
+
+peTokenOrSubOrFinDelimPs
+  :: forall w r.
+     (w -> Bool)
+  -> Ps (StringS w) (Ps (ParExS w) r)
+  -> Ps (ParExS w) (Ps (ParExS w) r)
+  -> r
+  -> Ps (ParExS w) r
+peTokenOrSubOrFinDelimPs isDelim tkP sP f =
+  Ps $ ParExS
+      (\w -> pepNext w $
+        unLapPs
+         (peEmbedStringLapPs (sReadDelimSkipTrailing isDelim tkP))
+         id
+      )
+      (peSkipLeading isDelim <$> sP)
+      f
+
+
+
 pelappSkipTrailing :: (w -> Bool) -> LapPs (ParExS w) a -> LapPs (ParExS w) a
 pelappSkipTrailing isDelim pa = pa >>= peEmbedStringLapPs . sSkipSyms isDelim
 
