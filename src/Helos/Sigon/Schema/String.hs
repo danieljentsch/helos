@@ -1,7 +1,7 @@
 {-# LANGUAGE FlexibleInstances #-}
-{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 module Helos.Sigon.Schema.String where
@@ -51,6 +51,14 @@ sFin failRes res = Ps $ StringS
 spFin :: Ps (StringS w) a -> a
 spFin = stringSFin . unPs
 
+sParsePair :: Ps (StringS w) a -> Ps (StringS w) b -> Ps (StringS w) (a, b)
+sParsePair = go
+  where
+    go :: Ps (StringS w) r -> Ps (StringS w) s -> Ps (StringS w) (r, s)
+    go (Ps (StringS nA fA)) (Ps (StringS nB fB)) = Ps $ StringS
+      (\w -> go (nA w) (nB w))
+      (fA, fB)
+
 sRefl :: Ps (StringS w) (POperator (StringS w))
 sRefl = go (POperator id)
   where
@@ -58,6 +66,27 @@ sRefl = go (POperator id)
     go acc = Ps $ StringS
       (\w -> go $ (POperator $ flip stringSNext w . unPs) `oConcat` acc)
       acc
+
+-- Note: Consider: make the following generic, make *parsePair, *refl, *const
+--       Scheme methods; maybe parsePair more general with Traversable?
+-- TODO check anticipated performance issues
+sTry
+  :: forall w a b.
+     LapPs (StringS w) (Either a b)
+  -> LapPs (StringS w) (Either a b)
+sTry tryP' = LapPs $ \(trycnt :: Either a b -> Ps (StringS w) r) ->
+  let
+    mainP :: Ps (StringS w) (Either a r)
+    mainP = unLapPs
+      tryP'
+      (\case
+          Left a -> sConst (Left a)
+          Right b -> Right <$> trycnt (Right b)
+      )
+    altP :: Ps (StringS w) (a -> r)
+    altP = (\(POperator op) -> (\a -> spFin $ op $ trycnt $ Left a)) <$> sRefl
+  in
+    (\case (Left a, f) -> f a; (Right r, _) -> r) <$> (sParsePair mainP altP)
 
 -------------
 -- Parsers --

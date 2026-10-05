@@ -92,6 +92,36 @@ instance (Functor s, Functor sc) => Functor (ParExS w sc s) where
   fmap f (ParExS next' sub' fin') =
     ParExS (fmap f . next') (fmap (fmap f) sub') (f fin')
 
+peParsePair :: Ps (ParExS w) a -> Ps (ParExS w) b -> Ps (ParExS w) (a, b)
+peParsePair = go
+  where
+    go :: Ps (ParExS w) r -> Ps (ParExS w) s -> Ps (ParExS w) (r, s)
+    go (Ps (ParExS nA sA fA)) (Ps (ParExS nB sB fB)) = Ps $ ParExS
+      (\w -> go (nA w) (nB w))
+      (uncurry go <$> go sA sB)
+      (fA, fB)
+
+-- TODO check anticipated performance issues
+peTry
+  :: forall w a b.
+     LapPs (ParExS w) (Either a b)
+  -> LapPs (ParExS w) (Either a b)
+peTry tryP' = LapPs $ \(trycnt :: Either a b -> Ps (ParExS w) r) -> 
+  let
+    mainP :: Ps (ParExS w) (Either a r)
+    mainP = unLapPs
+      tryP'
+      (\case
+          Left a -> peConst (Left a)
+          Right b -> Right <$> trycnt (Right b)
+      )
+    altP :: Ps (ParExS w) (a -> r)
+    altP =
+      (\(POperator op) -> (\a -> pepFin $ op $ trycnt $ Left a)) <$> peRefl
+  in
+    (\case (Left a, f) -> f a; (Right r, _) -> r)
+    <$> (peParsePair mainP altP)
+
 diagonalParExS :: Ps (ParExS w) (POperator (ParExS w))
 diagonalParExS = go (POperator id)
   where
