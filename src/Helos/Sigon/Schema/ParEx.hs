@@ -224,6 +224,9 @@ peTokenOrSubOrFin cont tkPs subPs fin = Ps $ ParExS
     fin
 -}
 
+pelappSkipTrailing :: (w -> Bool) -> LapPs (ParExS w) a -> LapPs (ParExS w) a
+pelappSkipTrailing isDelim pa = pa >>= peEmbedStringLapPs . sSkipSyms isDelim
+
 peFin :: a -> a -> Ps (ParExS w) a
 peFin failRes res = Ps $ ParExS
   (const $ peConst failRes)
