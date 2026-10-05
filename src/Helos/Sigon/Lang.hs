@@ -100,3 +100,15 @@ data Eitherificator typeW
   = Eitherificator
   { unEitherificator :: forall x. typeW x -> typeW (Either String x)
   }
+
+run
+  :: TestEquality typeW
+  => typeW (st -> Ps (ParExS Word8) (Either String a))
+  -> [(tag, Dyn typeW)]
+  -> st
+  -> (tag -> Bool)
+  -> Ps (ParExS Word8) (Either String a)
+run typeR rls st selector =
+  case filterTaggedDyns selector typeR rls of
+    [] -> peConst (Left "no applicable rule found")
+    x:_ -> x st
