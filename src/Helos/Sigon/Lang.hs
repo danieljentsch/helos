@@ -83,6 +83,14 @@ getTokenParsers
   -> [LapPs (StringS Word8) (Either String b)]
 getTokenParsers = flip filterTaggedDyns
 
+getRawParsers
+  :: TestEquality typeW
+  => typeW (Ps (StringS Word8) b)
+  -> (tag -> Bool)
+  -> [(tag, Dyn typeW)]
+  -> [Ps (StringS Word8) b]
+getRawParsers = flip filterTaggedDyns
+
 mergeTokenParsers
   :: [LapPs (StringS Word8) (Either String b)]
   -> LapPs (StringS Word8) (Either String b)
