@@ -1,6 +1,7 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE KindSignatures #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
 module Helos.Sigon.Schema.String where
@@ -94,6 +95,32 @@ sReadCertainChars isValidChar = go LBS.empty
       )
       (Right $ LBS.reverse revAcc)
 
+sSkipSyms :: forall w a. (w -> Bool) -> a -> LapPs (StringS w) a
+sSkipSyms isSkippable res = LapPs go
+  where
+    go :: forall r. (a -> Ps (StringS w) r) -> Ps (StringS w) r
+    go acont = Ps $ StringS
+      (\w ->
+           if isSkippable w
+           then go acont
+           else stringSNext (unPs $ acont res) w
+      )
+      (stringSFin $ unPs $ acont res)
+
+sReadDelimSkipTrailing
+  :: (Word8 -> Bool)
+  -> Ps (StringS Word8) LBS.ByteString
+  -> LapPs (StringS Word8) LBS.ByteString
+sReadDelimSkipTrailing isDelim = go
+  where
+    go (Ps (StringS n' f')) =
+      LapPs $ \bscnt -> Ps $ StringS
+        (\w -> if isDelim w
+          then (unLapPs (sSkipSyms isDelim f') bscnt)
+          else (unLapPs (go (n' w)) bscnt)
+        )
+        (stringSFin $ unPs $ bscnt f')
+
 sReadString :: Ps (StringS Word8) LBS.ByteString
 sReadString = go LBS.empty
   where
@@ -101,6 +128,10 @@ sReadString = go LBS.empty
     go revAcc = Ps $ StringS
       (\w -> go (LBS.cons w revAcc))
       (LBS.reverse revAcc)
+
+sReadStringLapPs :: LapPs (StringS Word8) LBS.ByteString
+sReadStringLapPs =
+  LapPs $ \bscnt -> (\bs -> stringSFin $ unPs $ bscnt bs) <$> sReadString
 
 readIdempWS :: (Word8 -> Bool) -> Ps (StringS Word8) LBS.ByteString
 readIdempWS isDelim = go False LBS.empty

@@ -59,6 +59,18 @@ pepSub = parExSSub . unPs
 pepFin :: Ps (ParExS w) a -> a
 pepFin = parExSFin . unPs
 
+pelapNext :: w -> LapPs (ParExS w) a -> LapPs (ParExS w) a
+pelapNext w (LapPs pa) = LapPs $ \cnt -> pepNext w (pa cnt)
+
+pelapSub'
+  :: LapPs (ParExS w) r
+  -> (r -> Ps (ParExS w) a)
+  -> Ps (ParExS w) (Ps (ParExS w) a)
+pelapSub' (LapPs pa) cnt = pepSub (pa cnt)
+
+pelapFin' :: LapPs (ParExS w) r -> (r -> Ps (ParExS w) a) -> a
+pelapFin' (LapPs pa) cnt = parExSFin $ unPs $ pa cnt
+
 instance (Functor s, Functor sc) => Functor (ParExS w sc s) where
   fmap f (ParExS next' sub' fin') =
     ParExS (fmap f . next') (fmap (fmap f) sub') (f fin')
