@@ -9,10 +9,11 @@
 
 module Helos.Sigon.Lang where
 
-import Data.Maybe (mapMaybe)
+import Data.Bool (bool)
 import Data.ByteString.Internal (c2w)
-import Data.Word (Word8)
+import Data.Maybe (mapMaybe)
 import Data.Type.Equality (TestEquality(..))
+import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
@@ -21,6 +22,7 @@ import Helos.SigonUtil
 import Helos.Sigon.Schema
 import Helos.Sigon.Schema.ParEx
 import Helos.Sigon.Schema.String
+
 
 ----------------
 -- lambdalang --
@@ -41,6 +43,22 @@ data LrType = LrtPrefix | LrtPrefixSkip | LrtDelim
 
 data DelimType = DtPrefix | DtPrefixSkip | DtDelim
   deriving Show
+
+mkTokenLapPs
+  :: DelimType
+  -> LBS.ByteString
+  -> a
+  -> LapPs (StringS Word8) (Either String a)
+mkTokenLapPs delimType str val = fmap
+  (bool (Left "token not matched") (Right val))
+  (case delimType of
+      DtPrefix ->  slappMatchString str
+      DtPrefixSkip -> slappMatchString str
+        >>= (bool (pure False) (sSkipSyms isWS True))
+      DtDelim -> slappMatchStringDelim isWS str
+        >>= (bool (pure False) (sSkipSyms isWS True))
+  )
+
 
 data LangRule pa = LangRule LBS.ByteString LrType pa
 
