@@ -18,6 +18,7 @@ library
         , Helos.Sigon.Schema.ParEx
         , Helos.Sigon.Schema.String
         , Helos.Sigon.Lang
+        , Helos.Sigon.LangExample
         , Helos.SigonUtil
 
     -- Modules included in this library but not exported.
