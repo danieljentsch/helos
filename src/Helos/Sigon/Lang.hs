@@ -20,6 +20,7 @@ import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 import Helos.SigonUtil
 import Helos.Sigon.Schema
 import Helos.Sigon.Schema.ParEx
+import Helos.Sigon.Schema.String
 
 ----------------
 -- lambdalang --
@@ -85,6 +86,14 @@ c :: typeW b -> LState tag typeW -> [LapPs (StringS Word8) (Either String b)] --
 mergeLapps :: [LapPs (StringS Word8) (Either String b)] -> LapPs (StringS Word8) (Either String b)
 LapPs (StringS Word8) (Either String (LState tag typeW -> Ps (ParExS Word8) (Either String a))) -> LState tag typeW -> Ps (ParExS Word8) (Either String a)
 --}
+
+getTokenParsers
+  :: TestEquality typeW
+  => typeW (LapPs (StringS Word8) (Either String b))
+  -> (tag -> Bool)
+  -> [(tag, Dyn typeW)]
+  -> [LapPs (StringS Word8) (Either String b)]
+getTokenParsers = flip filterTaggedDyns
 
 {-
 mergeTokenParsers
