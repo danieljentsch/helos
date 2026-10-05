@@ -112,3 +112,38 @@ readIdempWS isDelim = go False LBS.empty
              else go False (LBS.cons w revAcc)
       )
       (LBS.reverse revAcc)
+
+slappMatchString :: LBS.ByteString -> LapPs (StringS Word8) Bool
+slappMatchString str' = LapPs $ \cnt ->
+  let
+    go str =
+      case LBS.uncons str of
+        Just (s, rs) -> Ps $ StringS
+          (\w -> if w == s
+                 then go rs
+                 else stringSNext (unPs (cnt False)) w
+          )
+          (stringSFin $ unPs $ cnt False)
+        Nothing -> cnt True
+  in
+    go str'
+
+slappMatchStringDelim
+  :: (Word8 -> Bool)
+  -> LBS.ByteString
+  -> LapPs (StringS Word8) Bool
+slappMatchStringDelim isDelim str' = LapPs $ \cnt ->
+  let
+    go str =
+      case LBS.uncons str of
+        Just (s, rs) -> Ps $ StringS
+          (\w -> if w == s
+             then go rs
+             else stringSNext (unPs (cnt False)) w
+          )
+          (stringSFin $ unPs $ cnt False)
+        Nothing -> Ps $ StringS
+          (\w -> stringSNext (unPs $ cnt (isDelim w)) w)
+          (stringSFin $ unPs $ cnt True)
+   in
+    go str'
