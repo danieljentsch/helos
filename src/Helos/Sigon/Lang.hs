@@ -58,7 +58,12 @@ mkTokenLapPs delimType str val = fmap
         >>= (bool (pure False) (sSkipSyms isWS True))
   )
 
-filterTaggedDyns :: TestEquality typeW => (tag -> Bool) -> typeW a -> [(tag, Dyn typeW)] -> [a]
+filterTaggedDyns
+  :: TestEquality typeW
+  => (tag -> Bool)
+  -> typeW a
+  -> [(tag, Dyn typeW)]
+  -> [a]
 filterTaggedDyns selector typeRA = mapMaybe proce
   where
     proce (tag, dyn) =
