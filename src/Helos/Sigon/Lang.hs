@@ -83,18 +83,17 @@ getTokenParsers
   -> [LapPs (StringS Word8) (Either String b)]
 getTokenParsers = flip filterTaggedDyns
 
-{-
 mergeTokenParsers
   :: [LapPs (StringS Word8) (Either String b)]
   -> LapPs (StringS Word8) (Either String b)
 mergeTokenParsers = foldr
-  (\tokenPs acc -> LapPs $ LapTry
-    (either (const $ Left ()) (const $ Righ()) <$> tokenPs)
-    (const acc)
+  (\tokenPs acc -> LapPs $ \trycnt ->
+      unLapPs
+        (sTry tokenPs)
+        (either (const (unLapPs acc trycnt)) (trycnt . Right))
   )
-  (LapPs $ LapOut $
-    Left "empty merge of partial look-ahead parsers for schema StringS")
---}
+  (pure
+     (Left "empty merge of partial look-ahead parsers for schema StringS"))
 
 data Eitherificator typeW
   = Eitherificator
