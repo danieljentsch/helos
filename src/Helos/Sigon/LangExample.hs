@@ -17,11 +17,14 @@ module Helos.Sigon.LangExample where
 
 import Control.Monad (join)
 import Data.Either.Combinators (mapRight)
+import Data.Functor.Identity (Identity(..))
 import Data.Int (Int64)
 import Data.Kind (Type)
 import Data.Text (Text)
 import Data.Type.Equality (TestEquality(..), (:~:)(..))
 import Data.Word (Word8)
+---- debugging -------
+-- import Debug.Trace (trace)
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
@@ -32,28 +35,39 @@ import Helos.Sigon.Schema
 import Helos.Sigon.Schema.String
 import Helos.Sigon.Schema.ParEx
 
+
+---- no debugging ------
+trace :: a -> b -> b
+trace _ = id
+
 --------------------------
 --  types & boilerplate --
 --------------------------
 
 data TaggedParExPFromState st f a
   = TaggedParExPFromState
-    (SlType st a -> st -> Ps (ParExS Word8) (Either String (f a)))
+  { unTaggedParExPFromState
+    :: SlType st a -> st -> Ps (ParExS Word8) (Either String (f a))
+  }
 
 data SlType (st :: Type) (a :: k) where
   SlByteString :: SlType st LBS.ByteString
   SlText :: SlType st Text
   SlInt :: SlType st Int
   SlPosInt :: SlType st PosInt
+  SlIdentity :: SlType st Identity
   SlParExPOperator :: SlType st (POperator (ParExS Word8))
   SlEither :: forall st a. SlType st a -> SlType st (Either String a)
   SlMaybe :: forall st a. SlType st a -> SlType st (Maybe a)
   SlList :: forall st a. SlType st a -> SlType st [a]
   SlParExP :: forall st a. SlType st a -> SlType st (Ps (ParExS Word8) a)
+  SlPolyParExP :: forall st. SlType st (Ps (ParExS Word8))  
   SlStringLapPs
     :: forall st a. SlType st a -> SlType st (LapPs (StringS Word8) a)
   SlPolyListParExPFromState
     :: forall st. SlType st (TaggedParExPFromState st [])
+  SlTaggedParExPFromState
+    :: forall st f. SlType st f -> SlType st (TaggedParExPFromState st f)
   SlStringP :: forall st a. SlType st a -> SlType st (Ps (StringS Word8) a)
   SlFromState :: forall st a. SlType st a -> SlType st (st -> a)
   SlPolyMorph :: forall st f. SlType st f -> SlType st (Poly f)
@@ -63,10 +77,19 @@ instance Show (SlType st a) where
   show SlText = "'Text"
   show SlInt = "'Int"
   show SlPosInt = "'PosInt"
+  show SlIdentity = "'Identity"
+  show SlParExPOperator = "'SlParExPOperator"
+  show (SlEither x) = "(Either String " ++ show x ++ ")"
+  show (SlMaybe x) = "(Maybe " ++ show x ++ ")"
   show (SlList x) = "[" ++ show x ++ "]"
+  show (SlParExP x) = "(Ps (ParExP Word8) " ++ show x ++ ")"
+  show SlPolyParExP = "(Ps (ParExS Word8))"
+  show (SlStringLapPs x) = "(LapPs (StringS Word8) " ++ show x ++ ")"
+  show SlPolyListParExPFromState = "(TaggedParExPFromState st [])"
+  show (SlTaggedParExPFromState x) = "(TaggedParExPFromState st " ++ show x ++ ")"
+  show (SlStringP x) = "(Ps (StringS Word8) " ++ show x ++ ")"
+  show (SlFromState x) = "(st -> " ++ show x ++ ")"
   show (SlPolyMorph x) = "(Poly " ++ show x ++ ")"
-  show SlPolyListParExPFromState = "PolyListParExPFromState"
-  show _ = "~noshow~"
 
 instance Show (Dyn (SlType st)) where
   show (Dyn tr _) = "(Dyn ; " ++ show tr ++ ")"
@@ -76,6 +99,7 @@ instance TestEquality (SlType st) where
   testEquality SlText SlText = Just Refl
   testEquality SlInt SlInt = Just Refl
   testEquality SlPosInt SlPosInt = Just Refl
+  testEquality SlIdentity SlIdentity = Just Refl
   testEquality SlParExPOperator SlParExPOperator = Just Refl
   testEquality (SlEither x) (SlEither y) =
     case testEquality x y of
@@ -93,12 +117,17 @@ instance TestEquality (SlType st) where
     case testEquality x y of
       Just Refl -> Just Refl
       Nothing -> Nothing
+  testEquality SlPolyParExP SlPolyParExP = Just Refl
   testEquality (SlStringLapPs x) (SlStringLapPs y) =
     case testEquality x y of
       Just Refl -> Just Refl
       Nothing -> Nothing
   testEquality SlPolyListParExPFromState SlPolyListParExPFromState =
     Just Refl
+  testEquality (SlTaggedParExPFromState f) (SlTaggedParExPFromState g) =
+    case testEquality f g of
+      Just Refl -> Just Refl
+      Nothing -> Nothing
   testEquality (SlStringP x) (SlStringP y) =
     case testEquality x y of
       Just Refl -> Just Refl
@@ -140,7 +169,7 @@ stdBsPa rls = go LBS.empty
     go acc = unLapPs
       (peTokenOrSubOrFin
         (Right <$> sReadStringLapPs)
-        (unTypedPs (stOp rls) SlByteString)
+        (trace ("From stdBsPa: Call stOp with type " ++ show SlByteString) (unTypedPs (stOp rls) SlByteString))
         (Right LBS.empty)
       )
       (either (peConst . Left) (thecnt acc))
@@ -181,7 +210,12 @@ stdChainPa rls stt = go
         (Left ("error parsing token of type " ++ show tR'))
         (unTypedLapPs (stdToken rls) tR')
       )
-      (either (fmap Left . peConst) (go . n') <$> unTypedPs (stOp rls) tR')
+      (either (fmap Left . peConst) (go . n')
+        <$>
+        trace
+        ("From stdChainPa: Call stOp with type " ++ show tR')
+        (unTypedPs (stOp rls) tR')
+      )
       f'
     go (ChainOL tR' n') =
       join . mapRight n' <$> unTypedPs (stdRawPa rls stt) tR'
@@ -205,7 +239,7 @@ stdToken
 stdToken rls = TypedLapPs g
   where
     g :: forall a. SlType SlState a -> LapPs (StringS Word8) (Either String a)
-    g typeR = mergeTokenParsers $
+    g typeR = trace ("stdToken: " :: String) $ mergeTokenParsers $
       (getTokenParsers
         (SlStringLapPs $ SlEither typeR)
         (\a -> a == RtOpP || a == RtTkP)
@@ -216,7 +250,7 @@ stdToken rls = TypedLapPs g
 stOp
   :: [(RecSort, Dyn (SlType SlState))]
   -> TypedPs (SlType SlState) (ParExS Word8)
-stOp rls = TypedPs g
+stOp rls = TypedPs (trace (">>stOp:\n" ++ foldr (\ne ac -> show ne ++ ('\n':ac)) "" rls) g)
   where
     g :: forall a. SlType SlState a -> Ps (ParExS Word8) (Either String a)
     g typeR = compEitherJoin peConst $
@@ -226,11 +260,52 @@ stOp rls = TypedPs g
       (getTokenParsers
         (SlStringLapPs $ SlEither $ SlFromState $ SlParExP $ SlEither typeR)
         (== RtOpP)
+        rls
+       ++
+        case typeR of
+          SlParExP typeRInner ->
+            trace ("miip " ++ show typeR ++ ", " ++ show typeRInner)
+            (map
+             (fmap $ mapRight $ gg typeRInner)
+             (getTokenParsers
+              (SlStringLapPs $ SlEither $ SlPolyMorph $ SlTaggedParExPFromState SlPolyParExP)
+              (== RtOpP)
+              rls
+             )
+            )
+          typeR' ->
+            trace ("moop " ++ show typeR')
+            (map
+             (fmap $ mapRight $ gs typeR')
+             (getTokenParsers
+              (SlStringLapPs $ SlEither $ SlPolyMorph $ SlTaggedParExPFromState SlIdentity)
+              (== RtOpP)
+              rls
+             )
+            )
       )
-      rls
+
+gg
+  :: SlType SlState a
+  -> Poly (TaggedParExPFromState SlState (Ps (ParExS Word8)))
+  -> SlState
+  -> Ps (ParExS Word8) (Either String (Ps (ParExS Word8) a))
+gg typeR (Poly (TaggedParExPFromState tfspa)) st =
+  tfspa typeR st
+
+gs
+  :: SlType SlState a
+  -> Poly (TaggedParExPFromState SlState Identity)
+  -> SlState
+  -> Ps (ParExS Word8) (Either String a)
+gs typeR (Poly (TaggedParExPFromState tfspa)) st =
+  mapRight runIdentity <$> tfspa typeR st
 
 s2bs :: String -> LBS.ByteString
 s2bs = LBSUTF8.fromString
+
+bs2s :: LBS.ByteString -> String
+bs2s = LBSUTF8.toString
 
 -- make token operator rule
 mkTokenOperator
@@ -244,6 +319,19 @@ mkTokenOperator recsort typeR ps =
   ( recsort
   , Dyn
     (SlStringLapPs $ SlEither $ SlFromState $ SlParExP $ SlEither typeR)
+    ps
+  )
+
+mkTokenOperatorPoly
+  :: sortT
+  -> LapPs
+     (StringS Word8)
+     (Either String (Poly (TaggedParExPFromState SlState Identity)))
+  -> (sortT, Dyn (SlType SlState))
+mkTokenOperatorPoly recsort ps =
+  ( recsort
+  , Dyn
+    (SlStringLapPs $ SlEither $ SlPolyMorph $ SlTaggedParExPFromState SlIdentity)
     ps
   )
 
@@ -306,7 +394,6 @@ langExampleRules =
   , mkTokenOperator RtOpP SlByteString $
       mkTokenLapPs DtDelim (s2bs "applBsPs") $
       \(SlState rls) ->
-        mapRight (s2bs . show) <$>
         stdChainPa
         rls
         (SlState rls)
@@ -318,6 +405,42 @@ langExampleRules =
            SlParExPOperator $
            \pOp -> pepFin (unPOperator pOp pa)
         )
+  , mkTokenOperatorPoly RtOpP $
+      mkTokenLapPs DtDelim (s2bs "applPs") $
+      Poly $ TaggedParExPFromState $
+      \typeR (SlState rls) ->
+        (mapRight Identity)
+        <$>
+        stdChainPa
+        rls
+        (SlState rls)
+        (ChainCL
+         (SlParExP $ SlEither typeR)
+         (Left "Expected ParEx Parser argument") $
+         \pa ->
+           ChainOL
+           SlParExPOperator $
+           \pOp -> pepFin (unPOperator pOp pa)
+        )
+  , ( RtOpP
+    , Dyn
+      (SlStringLapPs $ SlEither $ SlPolyMorph $ SlTaggedParExPFromState
+        SlPolyParExP)
+      (
+        mkTokenLapPs DtDelim (s2bs "wcs") $
+        Poly $ TaggedParExPFromState $
+        \typeR (SlState rls) ->
+          stdChainPa
+          rls
+          (SlState rls)
+          (ChainCL
+           (SlFromState $ SlParExP typeR)
+           (Left "Expected function taking a state producing a ParEx Parser")
+           (\pfs -> ChainEnd $ Right $ pfs (SlState rls))
+          )
+      )
+    )
+  {-
   , mkTokenOperator RtOpP (SlParExP $ SlEither SlByteString) $
       mkTokenLapPs DtDelim (s2bs "wcs") $
       \(SlState rls) ->
@@ -329,8 +452,7 @@ langExampleRules =
           (Left "Expected function taking a state producing a ParEx Parser")
           (\pfs -> ChainEnd $ Right $ pfs (SlState rls))
         )
-        
-  -- todo ^ make polymorphic
+  -}
   , ( RtTkP
     , Dyn
       (SlStringLapPs $ SlEither SlInt)

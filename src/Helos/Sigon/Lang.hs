@@ -111,7 +111,7 @@ mergeTokenParsers = foldr
         (either (const (unLapPs acc trycnt)) (trycnt . Right))
   )
   (pure
-     (Left "empty merge of partial look-ahead parsers for schema StringS"))
+     (Left "empty merge of partial look-ahead parsers for schema StringS (mtp)"))
 
 data Eitherificator typeW
   = Eitherificator
