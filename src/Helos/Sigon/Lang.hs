@@ -11,6 +11,7 @@ module Helos.Sigon.Lang where
 
 import Data.Bool (bool)
 import Data.ByteString.Internal (c2w)
+import Data.Either.Combinators (mapBoth)
 import Data.Maybe (mapMaybe)
 import Data.Type.Equality (TestEquality(..))
 import Data.Word (Word8)
@@ -36,9 +37,6 @@ lambdalang = unPOperator (recursiveApply $ POperator $ applyMany mods) orig
 ----------------
 -- LangRule ----
 ----------------
-
-data LrType = LrtPrefix | LrtPrefixSkip | LrtDelim
-  deriving Show
 
 data DelimType = DtPrefix | DtPrefixSkip | DtDelim
   deriving Show
@@ -96,6 +94,14 @@ getRawParsers
   -> [Ps (StringS Word8) b]
 getRawParsers = flip filterTaggedDyns
 
+getRawParsersFromState
+  :: TestEquality typeW
+  => typeW (st -> Ps (ParExS Word8) b)
+  -> (tag -> Bool)
+  -> [(tag, Dyn typeW)]
+  -> [st -> Ps (ParExS Word8) b]
+getRawParsersFromState = flip filterTaggedDyns
+
 mergeTokenParsers
   :: [LapPs (StringS Word8) (Either String b)]
   -> LapPs (StringS Word8) (Either String b)
@@ -124,3 +130,18 @@ run typeR rls st selector =
   case filterTaggedDyns selector typeR rls of
     [] -> peConst (Left "no applicable rule found")
     x:_ -> x st
+
+data Chain typeW r where
+  Chain
+    :: forall typeW a r.
+       (TestEquality typeW)
+    => r
+    -> Maybe (typeW a, Either (a -> r) (a -> Chain typeW r))
+    -> Chain typeW r
+
+instance Functor (Chain typeW) where
+  fmap f (Chain f' mn') = Chain (f f') (fmap (\(r,c) -> (r, mapBoth (f .) (fmap f .) c)) mn')
+
+
+--constChain :: TestEquality typeW => a -> typeW b -> Chain typeW a
+--constChain a btR = Chain btR (const $ constChain a btR) a
