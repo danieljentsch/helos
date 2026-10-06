@@ -173,25 +173,19 @@ stdChainPa rls stt = go
     go
       :: Chain (SlType SlState) (Either String r)
       -> Ps (ParExS Word8) (Either String r)
-    go (Chain f' n') =
-      case n' of
-        Just (tR', cn) ->
-          case cn of
-            Left fi' ->
-              fmap
-              (join . mapRight fi')
-              (unTypedPs (stdRawPa rls stt) tR')
-            Right cn' -> 
-              peTokenOrSubOrFinDelimPs
-              isWS
-              (either (fmap Left . peConst) (go . cn') <$>
-                sLapPs2Ps
-                (Left ("error parsing token of type " ++ show tR'))
-                (unTypedLapPs (stdToken rls) tR')
-              )
-              (either (fmap Left . peConst) (go . cn') <$> unTypedPs (stOp rls) tR')
-              f'
-        Nothing -> peFin (Left "expected end of subexpression") f'
+    go (ChainCL tR' f' n') =
+      peTokenOrSubOrFinDelimPs
+      isWS
+      (either (fmap Left . peConst) (go . n') <$>
+        sLapPs2Ps
+        (Left ("error parsing token of type " ++ show tR'))
+        (unTypedLapPs (stdToken rls) tR')
+      )
+      (either (fmap Left . peConst) (go . n') <$> unTypedPs (stOp rls) tR')
+      f'
+    go (ChainOL tR' n') =
+      join . mapRight n' <$> unTypedPs (stdRawPa rls stt) tR'
+    go (ChainEnd f') = peFin (Left "expected end of subexpression") f'
 
 -- parse to a ByteString,
 -- literally (subexpressions are parsed literally, enclosed in parens)
@@ -267,6 +261,9 @@ langExampleRules =
   , mkTokenOperator RtOpP SlByteString $
       mkTokenLapPs DtPrefix (s2bs "'") $
         (\(SlState _) -> Right <$> literalPa)
+  , mkTokenOperator RtOpP SlParExPOperator $
+      mkTokenLapPs DtPrefix (s2bs "'") $
+        (\(SlState _) -> Right <$> peRefl)
   , mkTokenOperator RtOpP SlByteString $
       mkTokenLapPs DtDelim (s2bs "rev") $
         (\(SlState rls) -> mapRight LBS.reverse <$> stdBsPa rls)
@@ -284,41 +281,56 @@ langExampleRules =
         )
   , mkTokenOperator RtOpP SlByteString $
       mkTokenLapPs DtDelim (s2bs "range") $
-        (\(SlState rls) -> ($ peConst) $
-          readIntToken
-          >~: \n -> readIntToken
-          >~. \m -> (mapRight $ range (fromIntegral n) (fromIntegral m))
-                    <$> unTypedPs (stdRawPa rls (SlState rls)) SlByteString
-        )
+      \(SlState rls) ->
+        stdChainPa rls (SlState rls) $
+        ChainCL SlInt (Left "expected starting index of range (int)") $
+        \ixa ->
+          ChainCL SlInt (Left "expected cutoff index of range (int)")$
+          \ixe ->
+            ChainOL SlByteString $
+            \bs -> Right (range (fromIntegral ixa) (fromIntegral ixe) bs)
+  , mkTokenOperator RtOpP SlInt $
+      mkTokenLapPs DtDelim (s2bs "sum") $
+    \(SlState rls) -> mapRight sum <$> stdChainPa rls (SlState rls) (listChain SlInt)
+  , mkTokenOperator RtOpP SlInt $
+      mkTokenLapPs DtDelim (s2bs "prod") $
+    \(SlState rls) -> mapRight product <$> stdChainPa rls (SlState rls) (listChain SlInt)
   , mkTokenOperator RtOpP SlByteString $
-      mkTokenLapPs DtDelim (s2bs "range2") $
-        (\(SlState rls) -> stdChainPa rls (SlState rls) $
-          (Chain (Left "expected starting index of range (int)") $
-            Just
-              ( SlInt
-              , Right $
-                 \ixa ->
-                    Chain (Left "expected cutoff index of range (int)") $
-                    Just
-                      ( SlInt
-                      , Right $
-                         \ixe ->
-                            Chain (Left "expected source bytestring (ByteString)") $
-                            Just
-                              ( SlByteString
-                              , Left $
-                                \bs ->
-                                   Right
-                                     (range
-                                       (fromIntegral ixa)
-                                       (fromIntegral ixe)
-                                       bs
-                                     )
-                              )
-                      )
-              )
-          )
+      mkTokenLapPs DtDelim (s2bs "si") $
+    \(SlState rls) ->
+      mapRight (s2bs . show) <$>
+      stdChainPa
+      rls
+      (SlState rls)
+      (ChainCL SlInt (Left "Expected Integer argument (int)") (ChainEnd . Right))
+  , mkTokenOperator RtOpP SlByteString $
+      mkTokenLapPs DtDelim (s2bs "applBsPs") $
+      \(SlState rls) ->
+        mapRight (s2bs . show) <$>
+        stdChainPa
+        rls
+        (SlState rls)
+        (ChainCL
+         (SlParExP $ SlEither SlByteString)
+         (Left "Expected ParEx Parser argument") $
+         \pa ->
+           ChainOL
+           SlParExPOperator $
+           \pOp -> pepFin (unPOperator pOp pa)
         )
+  , mkTokenOperator RtOpP (SlParExP $ SlEither SlByteString) $
+      mkTokenLapPs DtDelim (s2bs "wcs") $
+      \(SlState rls) ->
+        stdChainPa
+        rls
+        (SlState rls)
+        (ChainCL
+          (SlFromState $ SlParExP $ SlEither SlByteString)
+          (Left "Expected function taking a state producing a ParEx Parser")
+          (\pfs -> ChainEnd $ Right $ pfs (SlState rls))
+        )
+        
+  -- todo ^ make polymorphic
   , ( RtTkP
     , Dyn
       (SlStringLapPs $ SlEither SlInt)
@@ -329,7 +341,20 @@ langExampleRules =
       (SlFromState $ SlParExP $ SlEither SlByteString)
       (\(SlState rls) -> stdBsPa rls)
     )
+  , ( RtRawP
+    , Dyn
+      (SlFromState $ SlParExP $ SlEither SlParExPOperator)
+      (\(SlState _) -> Right <$> peRefl)
+    )
   ]
+
+listChain
+  :: (TestEquality typeW)
+  => typeW a
+  -> Chain typeW (Either String [a])
+listChain typeR = go []
+  where
+    go acc = ChainCL typeR (Right $ reverse acc) (\l -> go (l:acc))
 
 range :: Int64 -> Int64 -> LBS.ByteString -> LBS.ByteString
 range a b str = LBS.take ((max 0 b) - (max 0 a)) $ LBS.drop a str
@@ -344,3 +369,16 @@ langExample = run
   langExampleRules
   (SlState langExampleRules)
   (== RtCP)
+
+{-
+applOpP :: TaggedParExPFromState SlState Identity a
+applOpP typeR = 
+
+
+applOpP :: typeW a -> Ps (ParExS w) (Either String a)
+applOpP typeR = 
+
+_ :: Ps (ParExS w) a -> POperator (ParExS w) -> Ps (ParExS w) a
+
+_ :: Ps (ParExS w) a -> a
+-}

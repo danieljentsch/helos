@@ -11,7 +11,6 @@ module Helos.Sigon.Lang where
 
 import Data.Bool (bool)
 import Data.ByteString.Internal (c2w)
-import Data.Either.Combinators (mapBoth)
 import Data.Maybe (mapMaybe)
 import Data.Type.Equality (TestEquality(..))
 import Data.Word (Word8)
@@ -132,15 +131,21 @@ run typeR rls st selector =
     x:_ -> x st
 
 data Chain typeW r where
+  ChainCL :: forall typeW a r. (TestEquality typeW) => typeW a -> r -> (a -> Chain typeW r) -> Chain typeW r
+  ChainOL :: forall typeW a r. (TestEquality typeW) => typeW a -> (a -> r) -> Chain typeW r
+  ChainEnd :: r -> Chain typeW r
+  {-
   Chain
     :: forall typeW a r.
        (TestEquality typeW)
     => r
     -> Maybe (typeW a, Either (a -> r) (a -> Chain typeW r))
     -> Chain typeW r
-
+  -}
 instance Functor (Chain typeW) where
-  fmap f (Chain f' mn') = Chain (f f') (fmap (\(r,c) -> (r, mapBoth (f .) (fmap f .) c)) mn')
+  fmap f (ChainCL tR' f' n') = ChainCL tR' (f f') (fmap f . n')
+  fmap f (ChainOL tR' n') = ChainOL tR' (f . n')
+  fmap f (ChainEnd r) = ChainEnd (f r)
 
 
 --constChain :: TestEquality typeW => a -> typeW b -> Chain typeW a
