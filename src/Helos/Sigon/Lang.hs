@@ -4,6 +4,7 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE NoMonomorphismRestriction #-}
 
@@ -11,11 +12,13 @@ module Helos.Sigon.Lang where
 
 import Data.Bool (bool)
 import Data.ByteString.Internal (c2w)
+import Data.Either.Combinators (mapLeft)
 import Data.Maybe (mapMaybe)
 import Data.Type.Equality (TestEquality(..))
 import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
+import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 import Helos.SigonUtil
 import Helos.Sigon.Schema
@@ -68,6 +71,19 @@ filterTaggedDyns selector typeRA = mapMaybe proce
       then matchDyn typeRA dyn
       else Nothing
 
+filterTaggedDyns'
+  :: TestEquality typeW
+  => (tag -> Maybe b)
+  -> typeW a
+  -> [(tag, Dyn typeW)]
+  -> [(b, a)]
+filterTaggedDyns' trafoSelector typeRA = mapMaybe proce
+  where
+    proce (tag, dyn) =
+      case trafoSelector tag of
+        Just b -> matchDyn typeRA dyn >>= \a -> Just (b, a)
+        Nothing -> Nothing
+
 delimConcat :: [LBS.ByteString] -> LBS.ByteString
 delimConcat [] = LBS.empty
 delimConcat (a:[]) = a
@@ -77,29 +93,35 @@ delimConcat (a:as) = a <> LBS.cons (c2w ' ') (delimConcat as)
 -- Lang --
 ----------
 
-getTokenParsers
-  :: TestEquality typeW
-  => typeW (LapPs (StringS Word8) (Either String b))
-  -> (tag -> Bool)
-  -> [(tag, Dyn typeW)]
-  -> [LapPs (StringS Word8) (Either String b)]
-getTokenParsers = flip filterTaggedDyns
-
-getRawParsers
-  :: TestEquality typeW
-  => typeW (Ps (StringS Word8) b)
-  -> (tag -> Bool)
-  -> [(tag, Dyn typeW)]
-  -> [Ps (StringS Word8) b]
-getRawParsers = flip filterTaggedDyns
-
-getRawParsersFromState
-  :: TestEquality typeW
-  => typeW (st -> Ps (ParExS Word8) b)
-  -> (tag -> Bool)
-  -> [(tag, Dyn typeW)]
-  -> [st -> Ps (ParExS Word8) b]
-getRawParsersFromState = flip filterTaggedDyns
+mergeTokenParsers'
+  :: Show b
+  => [(b, LapPs (StringS Word8) (Either String a))]
+  -> LapPs (StringS Word8) (Either String (b, a))
+mergeTokenParsers' = foldr
+  (\(b, tokenPs) acc -> LapPs $ \trycnt ->
+      unLapPs
+        (sTry tokenPs)
+        (either
+         (\failmsg ->
+            (unLapPs
+              (fmap
+                (mapLeft
+                  (\accfailmsg ->
+                     "Parser (" ++ show b ++ ") failed with "
+                     ++ failmsg ++ "\n" ++ accfailmsg
+                  )
+                )
+                acc
+              )
+              trycnt
+            )
+         )
+         (trycnt . Right . (b,))
+        )
+  )
+  (Left . (\x -> "empty merge at: [" ++ x ++ "]") . LBSUTF8.toString
+   <$> sReadStringLapPs
+  )
 
 mergeTokenParsers
   :: [LapPs (StringS Word8) (Either String b)]
@@ -110,8 +132,8 @@ mergeTokenParsers = foldr
         (sTry tokenPs)
         (either (const (unLapPs acc trycnt)) (trycnt . Right))
   )
-  (pure
-     (Left "empty merge of partial look-ahead parsers for schema StringS (mtp)"))
+  (pure $ Left $
+   "empty merge of partial look-ahead parsers for schema StringS (mtp)")
 
 data Eitherificator typeW
   = Eitherificator
@@ -131,22 +153,22 @@ run typeR rls st selector =
     x:_ -> x st
 
 data Chain typeW r where
-  ChainCL :: forall typeW a r. (TestEquality typeW) => typeW a -> r -> (a -> Chain typeW r) -> Chain typeW r
-  ChainOL :: forall typeW a r. (TestEquality typeW) => typeW a -> (a -> r) -> Chain typeW r
-  ChainEnd :: r -> Chain typeW r
-  {-
-  Chain
+  ChainCL
     :: forall typeW a r.
        (TestEquality typeW)
-    => r
-    -> Maybe (typeW a, Either (a -> r) (a -> Chain typeW r))
+    => typeW a
+    -> r
+    -> (a -> Chain typeW r)
     -> Chain typeW r
-  -}
+  ChainOL
+    :: forall typeW a r.
+       (TestEquality typeW)
+    => typeW a
+    -> (a -> r)
+    -> Chain typeW r
+  ChainEnd :: r -> Chain typeW r
+
 instance Functor (Chain typeW) where
   fmap f (ChainCL tR' f' n') = ChainCL tR' (f f') (fmap f . n')
   fmap f (ChainOL tR' n') = ChainOL tR' (f . n')
   fmap f (ChainEnd r) = ChainEnd (f r)
-
-
---constChain :: TestEquality typeW => a -> typeW b -> Chain typeW a
---constChain a btR = Chain btR (const $ constChain a btR) a

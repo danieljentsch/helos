@@ -34,6 +34,8 @@ import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 data Poly k = Poly { unPoly :: forall a. k a }
 
+data TgPoly typeW k = TgPoly { unTgPoly :: forall a. typeW a -> k a }
+
 newtype Substrate s m = Substrate { unSubstrate :: forall a. Ps s a -> m a }
 
 newtype Ps s r = Ps { unPs :: s (Ps s) (Ps s) r }
