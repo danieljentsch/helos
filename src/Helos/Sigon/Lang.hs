@@ -172,3 +172,17 @@ instance Functor (Chain typeW) where
   fmap f (ChainCL tR' f' n') = ChainCL tR' (f f') (fmap f . n')
   fmap f (ChainOL tR' n') = ChainOL tR' (f . n')
   fmap f (ChainEnd r) = ChainEnd (f r)
+
+listProcessor
+  :: (Word8 -> Bool)
+  -> (LBS.ByteString -> a)
+  -> Ps (ParExS Word8) a
+  -> ([a] -> b)
+  -> Ps (ParExS Word8) b
+listProcessor isDelim tkR subP cll = go []
+  where
+    go revAcc = peTokenOrSubOrFinDelimPs
+      isDelim
+      (go . (:revAcc) . tkR <$> sReadString)
+      (go . (:revAcc) <$> subP)
+      (cll (reverse revAcc))
