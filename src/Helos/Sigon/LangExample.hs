@@ -201,35 +201,6 @@ instance
   where
     match (TgPoly ec) = unKify (ec (slRep))
 
-{-
-data SlType (st :: Type) (a :: k) where
-  SlByteString :: SlType st LBS.ByteString
-  SlText :: SlType st Text
-  SlString :: SlType st String
-  SlInt :: SlType st Int
-  SlPosInt :: SlType st PosInt
-  SlKIdentity :: SlType st Identity
-  SlParExPOperator :: SlType st (POperator (ParExS Word8))
-  SlEither :: forall st a. SlType st a -> SlType st (Either String a)
-  SlMaybe :: forall st a. SlType st a -> SlType st (Maybe a)
-  SlList :: forall st a. SlType st a -> SlType st [a]
-  SlParExP :: forall st a. SlType st a -> SlType st (Ps (ParExS Word8) a)
-  SlPolyParExP :: forall st. SlType st (Ps (ParExS Word8))  
-  SlStringLapPs
-    :: forall st a. SlType st a -> SlType st (LapPs (StringS Word8) a)
-  SlStringP :: forall st a. SlType st a -> SlType st (Ps (StringS Word8) a)
-  SlFromState :: forall st a. SlType st a -> SlType st (st -> a)
-  SlPolyMorph :: forall st f. SlType st f -> SlType st (Poly f)
-  SlTgPoly
-    :: forall st f.
-       SlType st f
-    -> SlType st (TgPoly (SlType SlState) f)
-  SlKFromState :: forall st f. SlType st f -> SlType st (KFromState f)
-  SlKParExPs :: forall st f. SlType st f -> SlType st (KParExPs f)  
-  SlKEither :: forall st f. SlType st f -> SlType st (KEither f)  
-  SlSltDyn' :: forall st f. SlType st f -> SlType st (SltDyn' f)
--}
-
 type SltDyn' = Dyn' (SlType SlState)
 
 data KFromState f a = KFromState (SlState -> f a)
@@ -277,94 +248,6 @@ monomorphise
   -> TgPoly (SlType st) f
   -> UnKify f a
 monomorphise typeRa (TgPoly pf) = unKify $ pf typeRa
-
-{-
-  outer (+ rep) result (+ rep) given
-    -- infer the right inner with type classes
-
-instance Matching f (f a) where
-  match (TgPoly outerC) 
-
--- have:
-  TgPoly (SlType SlState) (KFromState $ KEither Identity)
--- match with:
-  SlState -> Either String (Ps (ParExS Word8) (Either String a))
-
--- need to monomorphise with:
-  (Ps (ParExS Word8) (Either String a))
-  -- try:
-  SlState -> UnKify (KEither (KParExPs (KEither Identity))) a
-  SlState -> Either String (UnKify (KParExPs (KEither Identity)) a)
-  SlState -> Either String (Ps (ParExS Word8) ((UnKify (KEither Identity)) a))
-
-------- alt
--- TODO HEREHERE
--- have:
-  typeRRes = (SlState $ SlEither $ SlParExP $ SlEither typeRa)
-  typeRes ~ State -> Either String (Ps (ParExS Word8) (Either String a))
-  Dyn (SlTgPoly $ SlKFromState $ SlKEither SlKIdentity) val  
-
-  x
-    :: ( (State -> Either String typeInner) ~ typeRes
-       , UnKify typeOuter typeInner ~ typeRes
-       )
-    => SlType SlState typeInner
-    -> typeOuter
-    -> typeRes
-  x typeRInner val = monomorphise typeRInner val
-
--- ways to split (matching types):
-   UnKify (Identity) (SlState -> Either String (Ps (ParExS Word8) (Either String a)))
-   UnKify (KFromState Identity) (Either String (Ps (ParExS Word8) (Either String a)))
->  UnKify (KFromState $ KEither Identity) (Ps (ParExS Word8) (Either String a))
-   UnKify (KFromState $ KEither $ KParExPs Identity) (Either String a)
-   UnKify (KFromState $ KEither $ KParExPs $ KEither Identity) a
-
--- match with
-  TgPoly (SlType SlState) (KFromState (KEither Identity)) typeInner
-
-  typeRF :: SlType SlState typeF
-  typeRF = SlKFromState (SlKEither SlIdentity)
-
-  typeF ~ KFromState (KEither Identity)
-  typeInner ~ Ps (ParExS Word8) (Either String a)
-  typeRInner :: SlType SlState typeInner
-  monomorphise
-    typeRInner
-    (TgPoly (SlType SlState) typeF)
-  TgPoly (SlType SlState) typeF typeInner
-
-  monomorphise
-    (SlParExP $ SlEither typeRa)
-    (TgPoly (SlType SlState) (KFromState (KEither Identity)))
-  ::
-  UnKify (KFromState $ KEither Identity) (Ps (ParExS Word8) (Either String a))
-
-
-...
-  -- need to monomorphise with:
-  (Ps (ParExS Word8) (Either String a))
-  -- try:
-  SlState -> UnKify (KEither (KParExPs (KEither Identity))) a
-  SlState -> Either String (UnKify (KParExPs (KEither Identity)) a)
-  SlState -> Either String (Ps (ParExS Word8) ((UnKify (KEither Identity)) a))
-
-
-
-
--}
-
-{-
-  KFromState -> UnKify f a
-~ KFromState f a -> SlState -> UnKify f a
--}
-
--- example result:
---   (KFromState (KParExP (KEither (Identity)))) a
--- > SlState -> (KParExP (KEither (Identity))) a
--- > SlState -> Ps (ParExS Word8) (KEither Identity a)
--- > SlState -> Ps (ParExS Word8) (Either String (Identity a))
--- > SlState -> Ps (ParExS Word8) (Either String a)
 
 data RecSort
   = RtDirectP
@@ -592,21 +475,6 @@ stdToken rls = TypedLapPs g
 onSnd :: (b -> c) -> (a,b) -> (a,c)
 onSnd f (a,b) = (a, f b)
 
-{-
-xkcd :: Dyn (SlType SlState) -> Maybe (LapPs (StringS Word8)) a
-xkcd (Dyn typeR fa) = _
--}
-{-
-getMonomorphisedPolyTokenPss'
-  :: UnKifiable f
-  => [(RecSort, Dyn (SlType SlState))]
-  -> SlType SlState (TgPoly (SlType SlState) f)
-  -> SlType SlState a
-  -> [(RecSort, LapPs (StringS Word8) (Either String (UnKify f a)))]
-getMonomorphisedPolyTokenPss' rls typeRTgP typeRa = map f rls
-  where
-    f :: 
--}
 getMonomorphisedPolyTokenPss'
   :: UnKifiable f
   => [(RecSort, Dyn (SlType SlState))]
