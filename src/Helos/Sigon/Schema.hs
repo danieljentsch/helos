@@ -24,17 +24,13 @@
 
 module Helos.Sigon.Schema where
 
-import Data.Maybe (mapMaybe)
 import Data.Binary.Get (Get, runGet)
 import Data.Kind (Type)
-import Data.Type.Equality (TestEquality(..), (:~:)(..))
 
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.UTF8 as LBSUTF8
 
 data Poly k = Poly { unPoly :: forall a. k a }
-
-data TgPoly typeW k = TgPoly { unTgPoly :: forall a. typeW a -> k a }
 
 newtype Substrate s m = Substrate { unSubstrate :: forall a. Ps s a -> m a }
 
@@ -120,24 +116,6 @@ infixr 1 >~.
   -> (Either e r -> Ps s (Either e r)) -> Ps s (Either e r)
 (>~.) a f = \cP -> compEitherBind cP a f --(flip f cP <$> a)
 
-data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
-
-matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
-matchDyn' typeRA (Dyn' typeRB substance) =
-  case testEquality typeRA typeRB of
-    Just Refl -> Just substance
-    _         -> Nothing
-
-data Dyn typeW = forall a. Dyn (typeW a) a
-
-matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
-matchDyn typeRA (Dyn typeRB substance) =
-  case testEquality typeRA typeRB of
-    Just Refl -> Just substance
-    _         -> Nothing
-
-filterDyn :: TestEquality typeW => typeW a -> [Dyn typeW] -> [a]
-filterDyn = mapMaybe . matchDyn
 
 ----
 

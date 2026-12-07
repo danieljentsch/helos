@@ -50,6 +50,8 @@ trace _ = id
 --  types & boilerplate --
 --------------------------
 
+data TgPoly typeW k = TgPoly { unTgPoly :: forall (a :: Type). typeW a -> k a }
+
 data SlType (st :: Type) (a :: k) where
   SlByteString :: SlType st LBS.ByteString
   SlText :: SlType st Text
@@ -909,3 +911,6 @@ langExample = run
   (SlState langExampleRules)
   (== RtDirectP)
 
+
+runLangExampleString :: String -> Either String LBS.ByteString
+runLangExampleString = runStdGetParEx langExample . LBSUTF8.fromString

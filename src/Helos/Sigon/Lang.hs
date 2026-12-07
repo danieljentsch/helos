@@ -14,7 +14,7 @@ import Data.Bool (bool)
 import Data.ByteString.Internal (c2w)
 import Data.Either.Combinators (mapLeft)
 import Data.Maybe (mapMaybe)
-import Data.Type.Equality (TestEquality(..))
+import Data.Type.Equality (TestEquality(..), (:~:)(..))
 import Data.Word (Word8)
 
 import qualified Data.ByteString.Lazy as LBS
@@ -39,6 +39,25 @@ lambdalang = unPOperator (recursiveApply $ POperator $ applyMany mods) orig
 ----------------
 -- LangRule ----
 ----------------
+
+data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
+
+matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
+matchDyn' typeRA (Dyn' typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
+
+data Dyn typeW = forall a. Dyn (typeW a) a
+
+matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
+matchDyn typeRA (Dyn typeRB substance) =
+  case testEquality typeRA typeRB of
+    Just Refl -> Just substance
+    _         -> Nothing
+
+filterDyn :: TestEquality typeW => typeW a -> [Dyn typeW] -> [a]
+filterDyn = mapMaybe . matchDyn
 
 data DelimType = DtPrefix | DtPrefixSkip | DtDelim
   deriving Show
