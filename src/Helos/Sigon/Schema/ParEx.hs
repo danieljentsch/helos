@@ -357,6 +357,14 @@ peEmbedStringLapPs
 peEmbedStringLapPs (LapPs spa) =
   LapPs $ \rpecnt -> s2peEmbed $ spa $ pe2sLift . rpecnt
 
+peEmbedStringPs
+  :: forall w r.
+     r
+  -> Ps (StringS w) r
+  -> Ps (ParExS w) r
+peEmbedStringPs fail spa =
+  s2peEmbed ((\a -> ParExSwitch (peConst $ peConst fail) a ) <$> spa)
+
 peReadDelimToken
   :: (w -> Bool)
   -> Ps (StringS w) r
