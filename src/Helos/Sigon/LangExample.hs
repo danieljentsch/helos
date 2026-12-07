@@ -86,7 +86,6 @@ data SlType (st :: Type) (a :: k) where
   SlKFromState :: forall st f. SlType st f -> SlType st (KFromState f)
   SlKParExPs :: forall st f. SlType st f -> SlType st (KParExPs f)
   SlKEither :: forall st f. SlType st f -> SlType st (KEither f)
-  SlSltDyn' :: forall st f. SlType st f -> SlType st (SltDyn' f)
 
 instance Show (SlType st a) where
   show SlByteString = "'ByteString"
@@ -108,7 +107,6 @@ instance Show (SlType st a) where
   show (SlKFromState x) = "(KFromState " ++ show x ++ ")"
   show (SlKParExPs x) = "(KParExPs " ++ show x ++ ")"
   show (SlKEither x) = "(KEither " ++ show x ++ ")"
-  show (SlSltDyn' x) = "(Poly " ++ show x ++ ")"
 
 instance Show (Dyn (SlType st)) where
   show (Dyn tr _) = "(Dyn ; " ++ show tr ++ ")"
@@ -166,10 +164,6 @@ instance TestEquality (SlType st) where
     case testEquality x y of
       Just Refl -> Just Refl
       Nothing -> Nothing
-  testEquality (SlSltDyn' x) (SlSltDyn' y) =
-    case testEquality x y of
-      Just Refl -> Just Refl
-      Nothing -> Nothing
   testEquality _ _ = Nothing
 
 class SlTypeC (st :: Type) a where
@@ -206,8 +200,6 @@ instance
      (Ps (ParExS Word8) (Either String a))
   where
     match (TgPoly ec) = unKify (ec (slRep))
-
-type SltDyn' = Dyn' (SlType SlState)
 
 data KFromState f a = KFromState (SlState -> f a)
 data KParExPs f a = KParExPs (Ps (ParExS Word8) (f a))

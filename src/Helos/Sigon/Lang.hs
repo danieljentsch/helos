@@ -40,14 +40,6 @@ lambdalang = unPOperator (recursiveApply $ POperator $ applyMany mods) orig
 -- LangRule ----
 ----------------
 
-data Dyn' typeW k = forall a. Dyn' (typeW a) (k a)
-
-matchDyn' :: TestEquality typeW => typeW a -> Dyn' typeW k -> Maybe (k a)
-matchDyn' typeRA (Dyn' typeRB substance) =
-  case testEquality typeRA typeRB of
-    Just Refl -> Just substance
-    _         -> Nothing
-
 data Dyn typeW = forall a. Dyn (typeW a) a
 
 matchDyn :: TestEquality typeW => typeW a -> Dyn typeW -> Maybe a
