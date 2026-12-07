@@ -69,7 +69,6 @@ data SlType (st :: Type) (a :: k) where
     :: forall st a. SlType st a -> SlType st (LapPs (StringS Word8) a)
   SlStringP :: forall st a. SlType st a -> SlType st (Ps (StringS Word8) a)
   SlFromState :: forall st a. SlType st a -> SlType st (st -> a)
-  SlPolyMorph :: forall st f. SlType st f -> SlType st (Poly f)
   SlTgPoly
     :: forall st f.
        SlType st f
@@ -95,7 +94,6 @@ instance Show (SlType st a) where
   show (SlStringLapPs x) = "(LapPs (StringS Word8) " ++ show x ++ ")"
   show (SlStringP x) = "(Ps (StringS Word8) " ++ show x ++ ")"
   show (SlFromState x) = "(st -> " ++ show x ++ ")"
-  show (SlPolyMorph x) = "(Poly " ++ show x ++ ")"
   show (SlTgPoly x) = "(TgPoly " ++ show x ++ ")"
   show (SlKFromState x) = "(KFromState " ++ show x ++ ")"
   show (SlKParExPs x) = "(KParExPs " ++ show x ++ ")"
@@ -139,10 +137,6 @@ instance TestEquality (SlType st) where
       Just Refl -> Just Refl
       Nothing -> Nothing
   testEquality (SlFromState x) (SlFromState y) =
-    case testEquality x y of
-      Just Refl -> Just Refl
-      Nothing -> Nothing
-  testEquality (SlPolyMorph x) (SlPolyMorph y) =
     case testEquality x y of
       Just Refl -> Just Refl
       Nothing -> Nothing
