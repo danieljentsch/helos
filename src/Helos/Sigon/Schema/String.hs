@@ -96,29 +96,32 @@ aux_sReadInt
   :: Bool
   -> Int
   -> Bool
+  -> Bool
   -> (Int -> Int -> Int)
   -> Ps (StringS Word8) (Either String Int)
 aux_sReadInt = go
   where
-    go allowNeg acc haveDigit op = Ps $ StringS
+    go allowNeg acc haveDigit haveSign op = Ps $ StringS
       (\w -> case w2c w of
           n | n `elem` ['0', '1' .. '9'] ->
                 go
                 allowNeg
                 ((acc * 10) `op` (fromIntegral (digitToInt n)))
                 True
+                haveSign
                 op
-          '-' | haveDigit == False && allowNeg -> go allowNeg 0 False (-)
+          '-' | haveDigit == False && haveSign == False && allowNeg ->
+                  go allowNeg 0 False True (-)
           _ -> sConst (Left "expected digit")
       )
       (if haveDigit then Right acc else Left "expected Int")
 
 sReadInt :: Ps (StringS Word8) (Either String Int)
-sReadInt = aux_sReadInt True 0 False (+)
+sReadInt = aux_sReadInt True 0 False False (+)
 
 -- TODO: uses PosInt constructor (which it shouldn't)
 sReadPosInt :: Ps (StringS Word8) (Either String PosInt)
-sReadPosInt = fmap PosInt <$> aux_sReadInt False 0 False (+)
+sReadPosInt = fmap PosInt <$> aux_sReadInt False 0 False False (+)
 
 sReadCertainChars
   :: (Word8 -> Bool)
