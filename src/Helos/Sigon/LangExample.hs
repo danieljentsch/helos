@@ -50,6 +50,16 @@ trace _ = id
 --  types & boilerplate --
 --------------------------
 
+data TypedPs typeW s
+  = TypedPs
+  { unTypedPs :: forall a. typeW a -> Ps s (Either String a)
+  }
+
+data TypedLapPs typeW s
+  = TypedLapPs
+  { unTypedLapPs :: forall a. typeW a -> LapPs s (Either String a)
+  }
+
 data TgPoly typeW k = TgPoly { unTgPoly :: forall (a :: Type). typeW a -> k a }
 
 data SlType (st :: Type) (a :: k) where

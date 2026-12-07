@@ -114,18 +114,7 @@ infixr 1 >~.
   -> (Either e r -> Ps s (Either e r)) -> Ps s (Either e r)
 (>~.) a f = \cP -> compEitherBind cP a f --(flip f cP <$> a)
 
-
 ----
-
-data TypedPs typeW s
-  = TypedPs
-  { unTypedPs :: forall a. typeW a -> Ps s (Either String a)
-  }
-
-data TypedLapPs typeW s
-  = TypedLapPs
-  { unTypedLapPs :: forall a. typeW a -> LapPs s (Either String a)
-  }
 
 newtype POperator s
   = POperator { unPOperator :: forall a. Ps s a -> Ps s a }
